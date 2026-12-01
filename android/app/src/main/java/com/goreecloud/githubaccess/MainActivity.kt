@@ -1,6 +1,7 @@
 package com.goreecloud.githubaccess
 
 import android.os.Bundle
+import java.time.Instant
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -99,6 +100,8 @@ class MainActivity:ComponentActivity(){
  var inbox by remember{mutableStateOf<List<JSONObject>?>(null)}
  var issueCount by remember{mutableStateOf<Int?>(null)}
  var prCount by remember{mutableStateOf<Int?>(null)}
+ var workflow by remember{mutableStateOf<WorkflowOverview?>(null)}
+ var workflowLoading by remember{mutableStateOf(false)}
  var busy by remember{mutableStateOf(false)}
  var error by remember{mutableStateOf("")}
  var creating by remember{mutableStateOf(false)}
@@ -178,6 +181,17 @@ class MainActivity:ComponentActivity(){
    }else error=e.message?:"Unable to connect. Retry without entering your token again."
   }finally{busy=false}
  }
+ LaunchedEffect(token,login,repos){
+  workflow=null;workflowLoading=false
+  if(token.isBlank()||login.isBlank())return@LaunchedEffect
+  workflowLoading=true
+  try{
+   val names=repos.filter{it.optJSONObject("owner")?.optString("login")==login}.map{it.optString("full_name")}
+   val api=GitHubApi(token)
+   val now=Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+   workflow=loadWorkflowOverview(names){api.workflowCount(it,now)}
+  }finally{workflowLoading=false}
+ }
  fun disconnect(){if(busy)return;scope.launch{
   busy=true
   try{withContext(Dispatchers.IO){store.clear()};applyProtection(true);manage=true;codeOpen=false;token="";draft="";login="";accountId=0;avatarUrl="";photoError="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="";selected=null;creating=false}
@@ -238,8 +252,8 @@ class MainActivity:ComponentActivity(){
      }}
      item{SectionTitle("Workspace overview")}
      item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("Repositories",if(login.isBlank())null else repos.size,R.drawable.gc_folder,Modifier.weight(1f),highlight=true,onClick={tab="Repos"});Metric("Open issues",issueCount,R.drawable.gc_info,Modifier.weight(1f))}}
-     item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("Pull requests",prCount,R.drawable.gc_share,Modifier.weight(1f));Metric("Workflow runs",null,R.drawable.gc_sync,Modifier.weight(1f))}}
-     item{Text("Issue and pull request totals cover owned repositories. Workflow totals are not available yet.",style=MaterialTheme.typography.bodySmall,color=muted)}
+     item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("Pull requests",prCount,R.drawable.gc_share,Modifier.weight(1f));Metric("Workflow runs · 7 days",workflow?.total,R.drawable.gc_sync,Modifier.weight(1f))}}
+     item{Text("Issue and pull request totals cover owned repositories. "+if(workflowLoading)"Checking workflow runs…" else workflow?.coverage().orEmpty(),style=MaterialTheme.typography.bodySmall,color=muted)}
      item{SectionTitle("Recent repositories","View all"){tab="Repos"}}
      items(matched.take(5),key={it.optLong("id")}){r->RepositoryCard(r){openRepo(r)}}
      if(login.isNotBlank()&&matched.isEmpty())item{StatusPanel(R.drawable.gc_folder,"No matching repositories","Try another search or create a repository.")}
@@ -296,7 +310,7 @@ class MainActivity:ComponentActivity(){
       SettingSwitch(R.drawable.gc_folder,"Repository management",if(manage)"Enabled. GitHub permissions still apply." else "Read-only mode.",manage,login.isNotBlank()&&!busy){manage=it}
      }}
      item{SectionTitle("Account");Panel{
-      Text("GitHub Access · 0.1.8-dev",style=MaterialTheme.typography.bodySmall,color=muted)
+      Text("GitHub Access · 0.1.9-dev",style=MaterialTheme.typography.bodySmall,color=muted)
       if(token.isNotBlank())OutlinedButton(enabled=!busy,onClick={disconnect()},modifier=Modifier.fillMaxWidth()){Text("Disconnect")}
      }}
     }
@@ -307,36 +321,10 @@ class MainActivity:ComponentActivity(){
  selected?.let{r->val full=r.optString("full_name");val admin=manage&&r.optJSONObject("permissions")?.optBoolean("admin")==true
   if(deleting)AlertDialog(onDismissRequest={if(!busy)deleting=false},title={Text("Delete repository?")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){Text("This permanently removes "+full+". Type the full repository name to confirm.");OutlinedTextField(confirmation,{confirmation=it},label={Text(full)},singleLine=true);if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!busy&&confirmation==full,onClick={change{it.remove(full,confirmation,r.optLong("id"))}}){Text("Delete permanently",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(enabled=!busy,onClick={deleting=false}){Text("Cancel")}})
   else if(codeOpen)CodeExplorer(token,r.optString("full_name"),r.optString("default_branch")){codeOpen=false}
-  else AlertDialog(onDismissRequest={if(!busy)selected=null},title={Text(full)},text={
-   Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
-    Text(r.optString("description","No description"),color=muted)
-    Button(onClick={codeOpen=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Glyph(R.drawable.gc_file,tint=MaterialTheme.colorScheme.onPrimary);Spacer(Modifier.width(8.dp));Text("Browse files")}
-    Text("Default branch: "+r.optString("default_branch","Unknown"),fontWeight=FontWeight.Medium)
-    Text("Stars "+r.optInt("stargazers_count")+" · Forks "+r.optInt("forks_count"),color=muted)
-    val details=inspection
-    if(details==null && !inspectionFailed){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Loading repository details…",color=muted)}
-    else{
-     InspectionSection("Branches · first 20",details?.branches){b->b.optString("name")+if(b.optBoolean("protected"))" · Protected" else ""}
-     InspectionSection("Recent commits · latest 10",details?.commits){c->c.optString("sha").take(7)+" · "+c.optJSONObject("commit")?.optString("message").orEmpty().lineSequence().firstOrNull().orEmpty()}
-     InspectionSection("Workflow runs · latest 10",details?.runs){run->run.optString("name")+" · "+run.optString("status")+" · "+run.optString("conclusion","Pending")}
-    }
-    if(admin){
-     Text("Danger zone",color=MaterialTheme.colorScheme.error)
-     Text("Permanent deletion can destroy code and associated records. Archive instead if possible. Identity and permissions are rechecked, but deletion is not atomic.")
-     OutlinedButton(onClick={confirmation="";deleting=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Delete repository",color=MaterialTheme.colorScheme.error)}
-     if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
-    }
-   }
-  },confirmButton={TextButton(enabled=!busy,onClick={selected=null}){Text("Done")}})
+  else RepositoryWorkspace(r,inspection,inspectionFailed,admin,busy,close={selected=null},browse={codeOpen=true},delete={confirmation="";deleting=true})
+
  }
 }
-@Composable private fun InspectionSection(label:String,items:List<JSONObject>?,format:(JSONObject)->String){
- Text(label,fontWeight=FontWeight.SemiBold)
- if(items==null)Text("Unavailable or insufficient permissions.",color=muted,fontSize=12.sp)
- else if(items.isEmpty())Text("No results returned.",color=muted,fontSize=12.sp)
- else items.forEach{item->Text(format(item),fontSize=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(vertical=4.dp));HorizontalDivider(color=border)}
-}
-
 @Composable private fun ProfileAvatar(photo:Bitmap?,login:String,modifier:Modifier){
  Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,modifier=modifier){
   Box(contentAlignment=Alignment.Center){

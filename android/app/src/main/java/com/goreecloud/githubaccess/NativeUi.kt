@@ -5,6 +5,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -145,5 +150,59 @@ internal fun visibilityMatches(filter:String,privateRepo:Boolean,archived:Boolea
   destinations.forEachIndexed{index,t->
    NavigationBarItem(selected=selected==t,onClick={if(selected!=t)onSelect(t)},icon={Glyph(destinationIcons[index],tint=if(selected==t)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)},label={Text(t,style=MaterialTheme.typography.labelSmall,maxLines=1)},colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.primaryContainer,selectedTextColor=MaterialTheme.colorScheme.primary,unselectedTextColor=MaterialTheme.colorScheme.onSurfaceVariant))
   }
+ }
+}
+
+@Composable internal fun RepositoryWorkspace(repo:JSONObject,details:RepoInspection?,failed:Boolean,admin:Boolean,busy:Boolean,close:()->Unit,browse:()->Unit,delete:()->Unit){
+ var section by androidx.compose.runtime.remember{androidx.compose.runtime.mutableStateOf("Overview")}
+ androidx.compose.ui.window.Dialog(onDismissRequest={if(!busy)close()},properties=androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth=false)){
+  Surface(Modifier.fillMaxSize().padding(horizontal=8.dp,vertical=8.dp),shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.background){
+   Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+     IconButton(onClick=close,enabled=!busy){Glyph(R.drawable.gc_arrow_left,"Back to repositories")}
+     Column(Modifier.weight(1f)){
+      Text(repo.optJSONObject("owner")?.optString("login").orEmpty(),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+      Text(repo.optString("name"),style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold,maxLines=2,overflow=TextOverflow.Ellipsis)
+     }
+     GlyphTile(if(repo.optBoolean("private"))R.drawable.gc_lock else R.drawable.gc_folder)
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+     listOf("Overview","Branches","Commits","Actions").forEach{tab->FilterChip(selected=section==tab,onClick={section=tab},label={Text(tab)})}
+    }
+    if(details==null&&!failed)LinearProgressIndicator(Modifier.fillMaxWidth())
+    val sectionScroll=rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(section){sectionScroll.scrollTo(0)}
+    Column(Modifier.weight(1f).verticalScroll(sectionScroll),verticalArrangement=Arrangement.spacedBy(12.dp)){
+     when(section){
+      "Overview"->{
+       Panel{
+        Text(repo.optString("description","").takeUnless{it.isBlank()||it=="null"}?:"No description",style=MaterialTheme.typography.bodyLarge)
+        Text(if(repo.optBoolean("archived"))"Archived repository" else if(repo.optBoolean("private"))"Private repository" else "Public repository",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("Default branch: "+repo.optString("default_branch","Unknown"),style=MaterialTheme.typography.bodyMedium)
+        Button(onClick=browse,enabled=!busy,modifier=Modifier.fillMaxWidth()){Glyph(R.drawable.gc_file,tint=MaterialTheme.colorScheme.onPrimary);Spacer(Modifier.width(8.dp));Text("Browse files")}
+       }
+       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Metric("Stars",repo.optInt("stargazers_count"),R.drawable.gc_sparkle,Modifier.weight(1f));Metric("Forks",repo.optInt("forks_count"),R.drawable.gc_share,Modifier.weight(1f))}
+       if(admin)Panel{
+        Text("Danger zone",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+        Text("Permanent deletion removes code and associated records. Identity and permissions are rechecked before deletion.",style=MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick=delete,enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Delete repository",color=MaterialTheme.colorScheme.error)}
+       }
+      }
+      "Branches"->DetailRecords("Branches · first 20",details?.branches,details==null&&!failed){b->Pair(b.optString("name"),if(b.optBoolean("protected"))"Protected branch" else "Branch")}
+      "Commits"->DetailRecords("Commits · latest 10",details?.commits,details==null&&!failed){c->Pair(c.optJSONObject("commit")?.optString("message").orEmpty().lineSequence().firstOrNull().orEmpty(),c.optString("sha").take(7)+" · "+dateLabel(c.optJSONObject("commit")?.optJSONObject("author")?.optString("date").orEmpty()))}
+      "Actions"->DetailRecords("Workflow runs · latest 10",details?.runs,details==null&&!failed){r->Pair(r.optString("name"),listOf(r.optString("status"),r.optString("conclusion").takeUnless{it=="null"||it.isBlank()}.orEmpty(),dateLabel(r.optString("created_at"))).filter{it.isNotBlank()}.joinToString(" · "))}
+     }
+    }
+   }
+  }
+ }
+}
+@Composable private fun DetailRecords(title:String,records:List<JSONObject>?,loading:Boolean,format:(JSONObject)->Pair<String,String>){
+ SectionTitle(title)
+ when{
+  loading->StatusPanel(R.drawable.gc_sync,"Loading","Retrieving repository data.")
+  records==null->StatusPanel(R.drawable.gc_alert,"Unavailable","GitHub did not return this section. Check token permissions.")
+  records.isEmpty()->StatusPanel(R.drawable.gc_info,"No results","No records were returned.")
+  else->records.forEach{record->val (name,subtitle)=format(record);Panel{Text(name,style=MaterialTheme.typography.titleMedium,maxLines=3,overflow=TextOverflow.Ellipsis);Text(subtitle,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
  }
 }
