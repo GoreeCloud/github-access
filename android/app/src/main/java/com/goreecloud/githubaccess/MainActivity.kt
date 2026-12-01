@@ -25,6 +25,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -68,7 +71,7 @@ class MainActivity:ComponentActivity(){
 }
 
 @Composable private fun Dashboard(appearance:String,changeAppearance:(String)->Unit,initialProtectAll:Boolean,saveProtectAll:(Boolean)->Unit,applyProtection:(Boolean)->Unit){
- var tab by remember{mutableStateOf("Home")}
+ var tab by rememberSaveable{mutableStateOf("Home")}
  val context=LocalContext.current
  val store=remember{SessionStore(context)}
  var token by remember{mutableStateOf("")}
@@ -78,6 +81,9 @@ class MainActivity:ComponentActivity(){
  var retry by remember{mutableIntStateOf(0)}
  var draft by remember{mutableStateOf("")}
  var query by remember{mutableStateOf("")}
+ var visibility by rememberSaveable{mutableStateOf("All")}
+ var alphabetical by rememberSaveable{mutableStateOf(false)}
+ var inboxStatus by remember{mutableStateOf("Not loaded")}
  var login by remember{mutableStateOf("")}
  var accountId by remember{mutableLongStateOf(0)}
  var avatarUrl by remember{mutableStateOf("")}
@@ -111,6 +117,7 @@ class MainActivity:ComponentActivity(){
  var description by remember{mutableStateOf("")}
  var privateRepo by remember{mutableStateOf(true)}
  var confirmation by remember{mutableStateOf("")}
+ var deleting by remember{mutableStateOf(false)}
  val scope=rememberCoroutineScope()
  LaunchedEffect(accountId,avatarUrl,photoRefresh){
   if(accountId<=0)return@LaunchedEffect
@@ -144,8 +151,7 @@ class MainActivity:ComponentActivity(){
    finally{photoBusy=false}
   }
  }
- val tabs=listOf("Home","Repos","Activity","Inbox","Settings")
- val symbols=listOf("⌂","▤","〰","▣","⚙")
+
  LaunchedEffect(Unit){
   try{token=withContext(Dispatchers.IO){store.load()}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Saved sign-in could not be restored. Connect again."}
   finally{restored=true}
@@ -161,11 +167,11 @@ class MainActivity:ComponentActivity(){
    login=u.getString("login");accountId=u.optLong("id");avatarUrl=u.optString("avatar_url");repos=r
    withContext(Dispatchers.IO){
     val e=runCatching{a.events(u.getString("login"))}.getOrNull()
-    val n=runCatching{a.notifications()}.getOrNull()
+    val n=runCatching{a.notifications()}
     val i=runCatching{a.count(u.getString("login"),"issue")}.getOrNull()
     val p=runCatching{a.count(u.getString("login"),"pr")}.getOrNull()
     listOf(e,n,i,p)
-   }.let { @Suppress("UNCHECKED_CAST") val activity=it[0] as? List<JSONObject>; @Suppress("UNCHECKED_CAST") val notices=it[1] as? List<JSONObject>;events=activity;inbox=notices;issueCount=it[2] as? Int;prCount=it[3] as? Int }
+   }.let { @Suppress("UNCHECKED_CAST") val activity=it[0] as? List<JSONObject>; @Suppress("UNCHECKED_CAST") val notices=it[1] as Result<List<JSONObject>>;events=activity;inbox=notices.getOrNull();inboxStatus=if(notices.isSuccess)"Ready" else when((notices.exceptionOrNull() as? GitHubHttpException)?.status){403,404->"Permission unavailable";401->"Authentication required";else->"Could not load"};issueCount=it[2] as? Int;prCount=it[3] as? Int }
   }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){
    if(e is GitHubHttpException && e.status==401){
     try{withContext(Dispatchers.IO){store.clear()};applyProtection(true);token="";login="";accountId=0;avatarUrl="";photoError="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="GitHub sign-in expired or was revoked. Connect again."}catch(c:kotlinx.coroutines.CancellationException){throw c}catch(c:Exception){error="Sign-in rejected; saved session could not be cleared. Disconnect to retry."}
@@ -181,44 +187,130 @@ class MainActivity:ComponentActivity(){
   busy=true;error=""
   try{
    withContext(Dispatchers.IO){action(a)}
-   creating=false;selected=null
+   creating=false;deleting=false;selected=null
    try{repos=withContext(Dispatchers.IO){a.repos()}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){repos=emptyList();login="";accountId=0;avatarUrl="";error="GitHub accepted the change, but refreshing failed. Disconnect and reconnect before further changes."}
   }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=(e.message?:"Request failed")+". Verify the current repository state before retrying."}finally{busy=false}
  }}
  fun newRepo(){if(!manage||busy)return;name="";description="";privateRepo=true;creating=true}
- val filtered=repos.filter{it.optString("full_name").contains(query,true)||it.optString("description").contains(query,true)}
- Scaffold(containerColor=bg,bottomBar={
-  NavigationBar(containerColor=bg){tabs.forEachIndexed{index,t->NavigationBarItem(selected=tab==t,onClick={tab=t},icon={Text(symbols[index],fontSize=21.sp)},label={Text(t,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.primaryContainer,selectedIconColor=MaterialTheme.colorScheme.onPrimaryContainer,selectedTextColor=accent,unselectedIconColor=muted,unselectedTextColor=muted))}}
- },floatingActionButton={if(login.isNotBlank()&&manage&&!busy)FloatingActionButton(onClick={newRepo()},containerColor=accent,contentColor=MaterialTheme.colorScheme.onPrimary,shape=RoundedCornerShape(14.dp)){Text("+",fontSize=28.sp)}}){padding->
-  LazyColumn(modifier=Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-   item{Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){Text("GitHub Access",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));ProfileAvatar(photo,login,Modifier.size(48.dp).clickable{tab="Settings"}.semantics{contentDescription="Profile settings"})}}
-   item{OutlinedTextField(value=query,onValueChange={query=it;if(tab !in listOf("Home","Repos"))tab="Repos"},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search your repositories")},leadingIcon={Text("⌕",fontSize=22.sp)},shape=RoundedCornerShape(12.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surfaceVariant,focusedContainerColor=MaterialTheme.colorScheme.surfaceVariant,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant))}
-   if(error.isNotBlank())item{Text(error,color=MaterialTheme.colorScheme.error);if(token.isNotBlank()&&!busy)TextButton(onClick={retry++}){Text("Retry connection")}}
+ val matched=repos.filter{it.optString("full_name").contains(query,true)||it.optString("description").contains(query,true)}
+ val filtered=matched.filter{visibilityMatches(visibility,it.optBoolean("private"),it.optBoolean("archived"))}.let{if(alphabetical)it.sortedBy{r->r.optString("name").lowercase()}else it}
+ fun openRepo(r:JSONObject){confirmation="";deleting=false;codeOpen=false;selected=r}
+ val listState=rememberLazyListState()
+ LaunchedEffect(tab){listState.scrollToItem(0)}
+ Scaffold(containerColor=bg,
+  topBar={
+   Surface(color=bg){
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+     Column(Modifier.weight(1f)){
+      Text("GoreeCloud / GitHub Access",style=MaterialTheme.typography.labelMedium,color=muted)
+      Text(when(tab){"Home"->"Home";"Repos"->"Repositories";"Inbox"->"Inbox";else->tab},style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+     }
+     if(token.isNotBlank())IconButton(onClick={retry++},enabled=!busy){Glyph(R.drawable.gc_sync,"Refresh")}
+     ProfileAvatar(photo,login,Modifier.size(44.dp).clickable{tab="Settings"}.semantics{contentDescription="Profile settings"})
+    }
+   }
+  },
+  bottomBar={FloatingTabs(tab){tab=it}},
+  floatingActionButton={
+   if(showRepositoryCreate(tab,login.isNotBlank(),manage,busy))ExtendedFloatingActionButton(onClick={newRepo()},icon={Glyph(R.drawable.gc_plus,tint=MaterialTheme.colorScheme.onPrimary)},text={Text("New repo")},containerColor=accent,contentColor=MaterialTheme.colorScheme.onPrimary)
+  }
+ ){padding->
+  LazyColumn(state=listState,modifier=Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(start=16.dp,end=16.dp,top=8.dp,bottom=if(showRepositoryCreate(tab,login.isNotBlank(),manage,busy))88.dp else 20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+   if(error.isNotBlank())item{StatusPanel(R.drawable.gc_alert,"Connection notice",error,if(token.isNotBlank()&&!busy)"Retry" else null){retry++}}
    if(!restored||busy)item{LinearProgressIndicator(modifier=Modifier.fillMaxWidth())}
-   if(restored&&token.isBlank())item{Column(Modifier.fillMaxWidth().background(surface,RoundedCornerShape(12.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Connect GitHub",fontWeight=FontWeight.Bold,fontSize=18.sp);Text("Connect once with a scoped GitHub token. Sign-in is encrypted on this device and restored until you disconnect or GitHub rejects it.",color=muted,fontSize=13.sp);OutlinedTextField(draft,{draft=it},label={Text("Personal access token")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth());Button(onClick={token=draft.trim();draft=""},enabled=draft.isNotBlank()){Text("Connect")}}}
+   if(restored&&token.isBlank())item{Panel{
+    GlyphTile(R.drawable.gc_lock)
+    Text("Connect GitHub",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+    Text("Your sign-in is encrypted and saved on this device.",style=MaterialTheme.typography.bodyMedium,color=muted)
+    OutlinedTextField(draft,{draft=it},label={Text("Personal access token")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())
+    Button(onClick={token=draft.trim();draft=""},enabled=draft.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Connect")}
+   }}
+   if(tab in listOf("Home","Repos"))item{
+    OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Find a repository")},leadingIcon={Glyph(R.drawable.gc_search)},trailingIcon={if(query.isNotBlank())IconButton(onClick={query=""}){Glyph(R.drawable.gc_close,"Clear search")}},shape=RoundedCornerShape(18.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=surface,focusedContainerColor=surface,unfocusedBorderColor=border))
+   }
    when(tab){
     "Home"->{
-     item{Heading("Overview")}
-     item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Repositories",if(login.isBlank())null else repos.size,Modifier.weight(1f));Stat("Open issues",issueCount,Modifier.weight(1f))}}
-     item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Pull requests",prCount,Modifier.weight(1f));Stat("Workflow runs",null,Modifier.weight(1f))}}
-     item{Row(verticalAlignment=Alignment.CenterVertically){Text("Your repositories",fontWeight=FontWeight.Bold,fontSize=17.sp,modifier=Modifier.weight(1f));TextButton(onClick={tab="Repos"}){Text("View all")}}}
-     items(filtered.take(6),key={it.optLong("id")}){r->RepoRow(r){confirmation="";codeOpen=false;selected=r}}
-     item{Text("Issue and PR totals cover owned repositories. Workflow totals are not available yet.",fontSize=12.sp,color=muted)}
+     if(login.isNotBlank())item{Panel(tonal=true){
+      Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+       ProfileAvatar(photo,login,Modifier.size(48.dp))
+       Column(Modifier.weight(1f)){Text(login,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold);Text(if(manage)"Repository management enabled" else "Read-only mode",style=MaterialTheme.typography.bodySmall,color=muted)}
+      }
+     }}
+     item{SectionTitle("Workspace overview")}
+     item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("Repositories",if(login.isBlank())null else repos.size,R.drawable.gc_folder,Modifier.weight(1f),highlight=true,onClick={tab="Repos"});Metric("Open issues",issueCount,R.drawable.gc_info,Modifier.weight(1f))}}
+     item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("Pull requests",prCount,R.drawable.gc_share,Modifier.weight(1f));Metric("Workflow runs",null,R.drawable.gc_sync,Modifier.weight(1f))}}
+     item{Text("Issue and pull request totals cover owned repositories. Workflow totals are not available yet.",style=MaterialTheme.typography.bodySmall,color=muted)}
+     item{SectionTitle("Recent repositories","View all"){tab="Repos"}}
+     items(matched.take(5),key={it.optLong("id")}){r->RepositoryCard(r){openRepo(r)}}
+     if(login.isNotBlank()&&matched.isEmpty())item{StatusPanel(R.drawable.gc_folder,"No matching repositories","Try another search or create a repository.")}
     }
-    "Repos"->{item{Heading("Repositories")};items(filtered,key={it.optLong("id")}){r->RepoRow(r){confirmation="";codeOpen=false;selected=r}}}
-    "Activity"->{item{Heading("Recent activity")};if(events==null)item{Text("Activity unavailable or not connected.",color=muted)}else items(events.orEmpty()){e->InfoRow(e.optString("type"),e.optJSONObject("repo")?.optString("name").orEmpty()+" · "+e.optString("created_at"))}}
-    "Inbox"->{item{Heading("Notifications")};if(inbox==null)item{Text("Notifications unavailable or not connected.",color=muted)}else items(inbox.orEmpty()){n->InfoRow(n.optJSONObject("subject")?.optString("title").orEmpty(),n.optJSONObject("repository")?.optString("full_name").orEmpty())}}
-    "Settings"->{item{Heading("Settings");if(accountId>0){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){ProfileAvatar(photo,login,Modifier.size(64.dp));Column(Modifier.weight(1f)){Text(login,fontWeight=FontWeight.SemiBold);Text(if(customPhoto)"Device-only profile photo" else "GitHub profile photo",color=muted,fontSize=12.sp)}};TextButton(enabled=!photoBusy,onClick={pendingPickerAccount=accountId;picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}){Text("Change profile photo")};TextButton(enabled=!photoBusy,onClick={useGitHubPhoto()}){Text(if(customPhoto)"Use GitHub profile picture" else "Refresh GitHub profile picture")};if(photoError.isNotBlank())Text(photoError,color=MaterialTheme.colorScheme.error);Text("Custom photos stay on this device; your GitHub account picture is not changed.",fontSize=12.sp,color=muted);HorizontalDivider(Modifier.padding(vertical=8.dp))};Text("Appearance",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(selected=appearance=="light",onClick={changeAppearance("light")},label={Text("Light (default)")});FilterChip(selected=appearance=="dark",onClick={changeAppearance("dark")},label={Text("Dark")})};Text("Saved on this device.",color=muted);Text("Privacy",fontWeight=FontWeight.SemiBold);Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=protectAll,onCheckedChange={value->if(value)applyProtection(true);protectAll=value;saveProtectAll(value)});Spacer(Modifier.width(8.dp));Text("Block screenshots")};Text("Screenshots are allowed on connected screens by default. Token entry is always protected. Screenshots may contain private repository data.",color=muted);Text(if(login.isBlank())"Not connected" else "Connected as "+login,color=muted);if(token.isNotBlank())Button(onClick={disconnect()},enabled=!busy){Text("Disconnect")};Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=manage,onCheckedChange={manage=it},enabled=login.isNotBlank()&&!busy);Spacer(Modifier.width(8.dp));Text("Repository management")};Text(if(manage)"Management enabled. GitHub permissions still apply." else "Read-only mode. Enable management to create or delete repositories.",color=muted);Text("Encrypted device-local sign-in. Disconnect removes the saved session. GitHub token expiry and revocation still apply.",color=muted)}}
+    "Repos"->{
+     item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("${filtered.size} repositories",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f));TextButton(onClick={alphabetical=!alphabetical}){Glyph(R.drawable.gc_list,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text(if(alphabetical)"Name" else "Updated")}}}
+     item{Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+      listOf("All","Public","Private","Archived").forEach{f->FilterChip(selected=visibility==f,onClick={visibility=f},label={Text(f)})}
+     }}
+     items(filtered,key={it.optLong("id")}){r->RepositoryCard(r){openRepo(r)}}
+     if(login.isNotBlank()&&filtered.isEmpty())item{StatusPanel(R.drawable.gc_search,"No repositories match","Change the filter or search.", "Clear filters"){visibility="All";query=""}}
+    }
+    "Activity"->{
+     item{Text("Recent GitHub activity",style=MaterialTheme.typography.bodyMedium,color=muted)}
+     val activity=events
+     if(activity==null)item{StatusPanel(R.drawable.gc_clock,if(busy)"Loading activity" else "Activity unavailable","Refresh to check for recent events.",if(token.isNotBlank()&&!busy)"Refresh" else null){retry++}}
+     else if(activity.isEmpty())item{StatusPanel(R.drawable.gc_clock,"You're all caught up","No recent events were returned.")}
+     else items(activity.sortedByDescending{it.optString("created_at")}){e->
+      val r=repos.find{it.optString("full_name")==e.optJSONObject("repo")?.optString("name")}
+      EventCard(e,if(r!=null)({openRepo(r)})else null)
+     }
+    }
+    "Inbox"->{
+     item{Text("GitHub notifications",style=MaterialTheme.typography.bodyMedium,color=muted)}
+     val notifications=inbox
+     if(notifications==null)item{StatusPanel(R.drawable.gc_bell,if(busy)"Loading inbox" else if(inboxStatus=="Permission unavailable")"Notification access unavailable" else if(login.isBlank())"Connect your account" else "Could not load inbox",if(inboxStatus=="Permission unavailable")"Your GitHub credential may not support the notifications API. Repository access is unaffected." else "No notifications could be retrieved. Refresh to try again.",if(token.isNotBlank()&&!busy)"Retry" else null){retry++}}
+     else if(notifications.isEmpty())item{StatusPanel(R.drawable.gc_check,"You're all caught up","No notifications were returned by GitHub.")}
+     else items(notifications){n->Panel{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){GlyphTile(R.drawable.gc_bell,selected=n.optBoolean("unread"));Column(Modifier.weight(1f)){Text(n.optJSONObject("subject")?.optString("title").orEmpty(),style=MaterialTheme.typography.titleMedium);Text(n.optJSONObject("repository")?.optString("full_name").orEmpty(),style=MaterialTheme.typography.bodySmall,color=muted);Text(if(n.optBoolean("unread"))"Unread" else "Read",style=MaterialTheme.typography.labelSmall,color=muted)}}}}
+    }
+    "Settings"->{
+     item{Panel{
+      Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){ProfileAvatar(photo,login,Modifier.size(64.dp));Column(Modifier.weight(1f)){Text(login.ifBlank{"Not connected"},style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold);Text(if(customPhoto)"Local profile photo" else "GitHub account",style=MaterialTheme.typography.bodySmall,color=muted)}}
+      if(accountId>0){
+       OutlinedButton(enabled=!photoBusy,onClick={pendingPickerAccount=accountId;picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},modifier=Modifier.fillMaxWidth()){Glyph(R.drawable.gc_edit,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Change profile photo")}
+       TextButton(enabled=!photoBusy,onClick={useGitHubPhoto()}){Text(if(customPhoto)"Use GitHub picture" else "Refresh GitHub picture")}
+       if(photoError.isNotBlank())Text(photoError,color=MaterialTheme.colorScheme.error)
+       Text("Custom pictures stay on this device.",style=MaterialTheme.typography.bodySmall,color=muted)
+      }
+     }}
+     item{SectionTitle("Appearance");Panel{
+      Text("Theme",style=MaterialTheme.typography.titleMedium)
+      Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+       FilterChip(selected=appearance=="light",onClick={changeAppearance("light")},label={Text("Light")},leadingIcon={Glyph(R.drawable.gc_sun,modifier=Modifier.size(18.dp))})
+       FilterChip(selected=appearance=="dark",onClick={changeAppearance("dark")},label={Text("Dark")},leadingIcon={Glyph(R.drawable.gc_moon,modifier=Modifier.size(18.dp))})
+      }
+      Text("Light is the default. Your choice is saved.",style=MaterialTheme.typography.bodySmall,color=muted)
+     }}
+     item{SectionTitle("Privacy & security");Panel{
+      SettingSwitch(R.drawable.gc_shield,"Block screenshots","Protect connected screens. Token entry is always protected.",protectAll){value->if(value)applyProtection(true);protectAll=value;saveProtectAll(value)}
+      HorizontalDivider(color=border)
+      Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){Glyph(R.drawable.gc_lock);Column{Text("Encrypted sign-in",style=MaterialTheme.typography.titleSmall);Text("Your token stays encrypted on this device.",style=MaterialTheme.typography.bodySmall,color=muted)}}
+     }}
+     item{SectionTitle("Repository access");Panel{
+      SettingSwitch(R.drawable.gc_folder,"Repository management",if(manage)"Enabled. GitHub permissions still apply." else "Read-only mode.",manage,login.isNotBlank()&&!busy){manage=it}
+     }}
+     item{SectionTitle("Account");Panel{
+      Text("GitHub Access · 0.1.8-dev",style=MaterialTheme.typography.bodySmall,color=muted)
+      if(token.isNotBlank())OutlinedButton(enabled=!busy,onClick={disconnect()},modifier=Modifier.fillMaxWidth()){Text("Disconnect")}
+     }}
+    }
    }
   }
  }
  if(creating)AlertDialog(onDismissRequest={if(!busy)creating=false},title={Text("Create repository")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("Name")},singleLine=true);OutlinedTextField(description,{description=it},label={Text("Description")});Row(verticalAlignment=Alignment.CenterVertically){Checkbox(privateRepo,{privateRepo=it});Text("Private repository")};if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)}},confirmButton={Button(onClick={change{it.create(name,description,privateRepo)}},enabled=!busy&&name.matches(Regex("[A-Za-z0-9_.-]+"))){Text("Create")}},dismissButton={TextButton(onClick={creating=false},enabled=!busy){Text("Cancel")}})
  selected?.let{r->val full=r.optString("full_name");val admin=manage&&r.optJSONObject("permissions")?.optBoolean("admin")==true
-  if(codeOpen)CodeExplorer(token,r.optString("full_name"),r.optString("default_branch")){codeOpen=false}
+  if(deleting)AlertDialog(onDismissRequest={if(!busy)deleting=false},title={Text("Delete repository?")},text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)){Text("This permanently removes "+full+". Type the full repository name to confirm.");OutlinedTextField(confirmation,{confirmation=it},label={Text(full)},singleLine=true);if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)}},confirmButton={TextButton(enabled=!busy&&confirmation==full,onClick={change{it.remove(full,confirmation,r.optLong("id"))}}){Text("Delete permanently",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(enabled=!busy,onClick={deleting=false}){Text("Cancel")}})
+  else if(codeOpen)CodeExplorer(token,r.optString("full_name"),r.optString("default_branch")){codeOpen=false}
   else AlertDialog(onDismissRequest={if(!busy)selected=null},title={Text(full)},text={
    Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
     Text(r.optString("description","No description"),color=muted)
-    Button(onClick={codeOpen=true},enabled=!busy){Text("Browse files")}
+    Button(onClick={codeOpen=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Glyph(R.drawable.gc_file,tint=MaterialTheme.colorScheme.onPrimary);Spacer(Modifier.width(8.dp));Text("Browse files")}
     Text("Default branch: "+r.optString("default_branch","Unknown"),fontWeight=FontWeight.Medium)
     Text("Stars "+r.optInt("stargazers_count")+" · Forks "+r.optInt("forks_count"),color=muted)
     val details=inspection
@@ -231,18 +323,13 @@ class MainActivity:ComponentActivity(){
     if(admin){
      Text("Danger zone",color=MaterialTheme.colorScheme.error)
      Text("Permanent deletion can destroy code and associated records. Archive instead if possible. Identity and permissions are rechecked, but deletion is not atomic.")
-     OutlinedTextField(confirmation,{confirmation=it},label={Text("Type "+full)})
+     OutlinedButton(onClick={confirmation="";deleting=true},enabled=!busy,modifier=Modifier.fillMaxWidth()){Text("Delete repository",color=MaterialTheme.colorScheme.error)}
      if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
     }
    }
-  },confirmButton={if(admin)TextButton(enabled=!busy&&confirmation==full,onClick={change{it.remove(full,confirmation,r.optLong("id"))}}){Text("Delete permanently",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(enabled=!busy,onClick={selected=null}){Text("Close")}})
+  },confirmButton={TextButton(enabled=!busy,onClick={selected=null}){Text("Done")}})
  }
 }
-@Composable private fun Heading(title:String){Text(title,fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp,bottom=5.dp))}
-@Composable private fun Stat(label:String,value:Int?,modifier:Modifier){Column(modifier.heightIn(min=76.dp).background(surface,RoundedCornerShape(10.dp)).border(1.dp,border,RoundedCornerShape(10.dp)).padding(12.dp)){Text(label,color=muted,fontSize=12.sp);Text(value?.toString()?:"—",fontWeight=FontWeight.Bold,fontSize=26.sp)}}
-@Composable private fun InfoRow(title:String,subtitle:String){Row(Modifier.fillMaxWidth().background(surface,RoundedCornerShape(12.dp)).border(1.dp,border,RoundedCornerShape(12.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("▤",color=accent,fontSize=20.sp,modifier=Modifier.padding(end=12.dp));Column{Text(title,fontWeight=FontWeight.SemiBold);Text(subtitle,color=muted,fontSize=12.sp)}}}
-@Composable private fun RepoRow(r:JSONObject,open:()->Unit){Row(Modifier.fillMaxWidth().background(surface,RoundedCornerShape(12.dp)).border(1.dp,border,RoundedCornerShape(12.dp)).clickable(onClick=open).padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("▤",color=accent,fontSize=20.sp,modifier=Modifier.padding(end=12.dp));Column(Modifier.weight(1f)){Text(r.optString("name"),fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis);Text(r.optJSONObject("owner")?.optString("login").orEmpty()+" · "+r.optString("language","Unspecified")+" · "+if(r.optBoolean("private"))"Private" else "Public",color=muted,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)};Text("›",color=muted,fontSize=22.sp)}}
-
 @Composable private fun InspectionSection(label:String,items:List<JSONObject>?,format:(JSONObject)->String){
  Text(label,fontWeight=FontWeight.SemiBold)
  if(items==null)Text("Unavailable or insufficient permissions.",color=muted,fontSize=12.sp)

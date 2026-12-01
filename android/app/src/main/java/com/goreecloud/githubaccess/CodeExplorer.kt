@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,10 +34,10 @@ import kotlinx.coroutines.CancellationException
  }
  AlertDialog(onDismissRequest=close,title={Text("Files")},text={
   Column(Modifier.heightIn(max=480.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-   Text("Read-only snapshot · "+branch+" · "+sha.take(7),fontSize=12.sp)
+   Text("Read-only snapshot · "+branch+" · "+sha.take(7),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-    OutlinedButton(onClick={parts=parts.dropLast(1)},enabled=parts.isNotEmpty()&&!loading){Text("Up")}
-    OutlinedButton(onClick={parts=emptyList();attempt++},enabled=!loading){Text("Refresh")}
+    OutlinedButton(onClick={parts=parts.dropLast(1)},enabled=parts.isNotEmpty()&&!loading){Glyph(R.drawable.gc_arrow_left,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Up")}
+    OutlinedButton(onClick={parts=emptyList();attempt++},enabled=!loading){Glyph(R.drawable.gc_sync,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Refresh")}
    }
    Text("/"+parts.joinToString("/"),fontSize=12.sp)
    if(loading){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Loading files…")}
@@ -46,7 +47,7 @@ import kotlinx.coroutines.CancellationException
      if(current.entries.isEmpty())Text("Empty directory.")
      LazyColumn(Modifier.weight(1f,fill=false)){items(current.entries){entry->
       TextButton(onClick={parts=parts+entry.name},enabled=!loading&&entry.type in listOf("dir","file"),modifier=Modifier.fillMaxWidth()){
-       Text((if(entry.type=="dir")"▸ " else "▤ ")+entry.name+" · "+(if(entry.type=="file")entry.size.toString()+" B" else entry.type),modifier=Modifier.fillMaxWidth())
+       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Glyph(if(entry.type=="dir")R.drawable.gc_folder else R.drawable.gc_file);Column(Modifier.weight(1f)){Text(entry.name);Text(if(entry.type=="file")entry.size.toString()+" B" else entry.type,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};Glyph(R.drawable.gc_chevron_right,modifier=Modifier.size(18.dp))}
       };HorizontalDivider()
      }}
     }
