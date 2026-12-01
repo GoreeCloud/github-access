@@ -8,6 +8,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -53,6 +55,14 @@ class MainActivity:ComponentActivity(){
  var error by remember{mutableStateOf("")}
  var creating by remember{mutableStateOf(false)}
  var selected by remember{mutableStateOf<JSONObject?>(null)}
+ val inspectedName=selected?.optString("full_name")
+ var inspection by remember(inspectedName){mutableStateOf<RepoInspection?>(null)}
+ var inspectionFailed by remember(inspectedName){mutableStateOf(false)}
+ LaunchedEffect(inspectedName,token){
+  if(inspectedName!=null && token.isNotBlank()){
+   try{inspection=withContext(Dispatchers.IO){GitHubApi(token).inspect(inspectedName)}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){inspectionFailed=true}
+  }
+ }
  var name by remember{mutableStateOf("")}
  var description by remember{mutableStateOf("")}
  var privateRepo by remember{mutableStateOf(true)}
@@ -78,7 +88,14 @@ class MainActivity:ComponentActivity(){
   }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=e.message?:"Unable to connect"}finally{busy=false}
  }
  fun disconnect(){token="";draft="";login="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="";selected=null;creating=false}
- fun change(action:(GitHubApi)->Unit){val a=GitHubApi(token);scope.launch{busy=true;error="";try{withContext(Dispatchers.IO){action(a)};repos=withContext(Dispatchers.IO){a.repos()};creating=false;selected=null}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=e.message?:"Request failed"}finally{busy=false}}}
+ fun change(action:(GitHubApi)->Unit){val a=GitHubApi(token);scope.launch{
+  busy=true;error=""
+  try{
+   withContext(Dispatchers.IO){action(a)}
+   creating=false;selected=null
+   try{repos=withContext(Dispatchers.IO){a.repos()}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){repos=emptyList();login="";error="GitHub accepted the change, but refreshing failed. Disconnect and reconnect before further changes."}
+  }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=(e.message?:"Request failed")+". Verify the current repository state before retrying."}finally{busy=false}
+ }}
  fun newRepo(){name="";description="";privateRepo=true;creating=true}
  val filtered=repos.filter{it.optString("full_name").contains(query,true)||it.optString("description").contains(query,true)}
  Scaffold(containerColor=bg,bottomBar={
@@ -108,10 +125,36 @@ class MainActivity:ComponentActivity(){
  }
  if(creating)AlertDialog(onDismissRequest={if(!busy)creating=false},title={Text("Create repository")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("Name")},singleLine=true);OutlinedTextField(description,{description=it},label={Text("Description")});Row(verticalAlignment=Alignment.CenterVertically){Checkbox(privateRepo,{privateRepo=it});Text("Private repository")};if(error.isNotBlank())Text(error,color=Color(0xffffb9c0))}},confirmButton={Button(onClick={change{it.create(name,description,privateRepo)}},enabled=!busy&&name.matches(Regex("[A-Za-z0-9_.-]+"))){Text("Create")}},dismissButton={TextButton(onClick={creating=false},enabled=!busy){Text("Cancel")}})
  selected?.let{r->val full=r.optString("full_name");val admin=r.optJSONObject("permissions")?.optBoolean("admin")==true
-  AlertDialog(onDismissRequest={if(!busy)selected=null},title={Text(full)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){Text(r.optString("description","No description"),color=muted);if(admin){Text("Danger zone",color=Color(0xffffb9c0));Text("Permanent deletion may destroy code and associated records. Use GitHub to archive instead.");OutlinedTextField(confirmation,{confirmation=it},label={Text("Type "+full)});if(error.isNotBlank())Text(error,color=Color(0xffffb9c0))}}},confirmButton={if(admin)TextButton(enabled=!busy&&confirmation==full,onClick={change{it.remove(full,confirmation)}}){Text("Delete permanently",color=Color(0xffffb9c0))}},dismissButton={TextButton(enabled=!busy,onClick={selected=null}){Text("Close")}})
+  AlertDialog(onDismissRequest={if(!busy)selected=null},title={Text(full)},text={
+   Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+    Text(r.optString("description","No description"),color=muted)
+    Text("Default branch: "+r.optString("default_branch","Unknown"),fontWeight=FontWeight.Medium)
+    Text("Stars "+r.optInt("stargazers_count")+" · Forks "+r.optInt("forks_count"),color=muted)
+    val details=inspection
+    if(details==null && !inspectionFailed){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Loading repository details…",color=muted)}
+    else{
+     InspectionSection("Branches · first 20",details?.branches){b->b.optString("name")+if(b.optBoolean("protected"))" · Protected" else ""}
+     InspectionSection("Recent commits · latest 10",details?.commits){c->c.optString("sha").take(7)+" · "+c.optJSONObject("commit")?.optString("message").orEmpty().lineSequence().firstOrNull().orEmpty()}
+     InspectionSection("Workflow runs · latest 10",details?.runs){run->run.optString("name")+" · "+run.optString("status")+" · "+run.optString("conclusion","Pending")}
+    }
+    if(admin){
+     Text("Danger zone",color=Color(0xffffb9c0))
+     Text("Permanent deletion can destroy code and associated records. Archive instead if possible. Identity and permissions are rechecked, but deletion is not atomic.")
+     OutlinedTextField(confirmation,{confirmation=it},label={Text("Type "+full)})
+     if(error.isNotBlank())Text(error,color=Color(0xffffb9c0))
+    }
+   }
+  },confirmButton={if(admin)TextButton(enabled=!busy&&confirmation==full,onClick={change{it.remove(full,confirmation,r.optLong("id"))}}){Text("Delete permanently",color=Color(0xffffb9c0))}},dismissButton={TextButton(enabled=!busy,onClick={selected=null}){Text("Close")}})
  }
 }
 @Composable private fun Heading(title:String){Text(title,fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp,bottom=5.dp))}
 @Composable private fun Stat(label:String,value:Int?,modifier:Modifier){Column(modifier.heightIn(min=76.dp).background(surface,RoundedCornerShape(10.dp)).border(1.dp,border,RoundedCornerShape(10.dp)).padding(12.dp)){Text(label,color=muted,fontSize=12.sp);Text(value?.toString()?:"—",fontWeight=FontWeight.Bold,fontSize=26.sp)}}
 @Composable private fun InfoRow(title:String,subtitle:String){Row(Modifier.fillMaxWidth().background(Color(0xff1d2633),RoundedCornerShape(9.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("▤",color=accent,fontSize=20.sp,modifier=Modifier.padding(end=12.dp));Column{Text(title,fontWeight=FontWeight.SemiBold);Text(subtitle,color=muted,fontSize=12.sp)}}}
 @Composable private fun RepoRow(r:JSONObject,open:()->Unit){Row(Modifier.fillMaxWidth().background(Color(0xff1d2633),RoundedCornerShape(9.dp)).clickable(onClick=open).padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("▤",color=accent,fontSize=20.sp,modifier=Modifier.padding(end=12.dp));Column(Modifier.weight(1f)){Text(r.optString("name"),fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis);Text(r.optJSONObject("owner")?.optString("login").orEmpty()+" · "+r.optString("language","Unspecified")+" · "+if(r.optBoolean("private"))"Private" else "Public",color=muted,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)};Text("›",color=muted,fontSize=22.sp)}}
+
+@Composable private fun InspectionSection(label:String,items:List<JSONObject>?,format:(JSONObject)->String){
+ Text(label,fontWeight=FontWeight.SemiBold)
+ if(items==null)Text("Unavailable or insufficient permissions.",color=muted,fontSize=12.sp)
+ else if(items.isEmpty())Text("No results returned.",color=muted,fontSize=12.sp)
+ else items.forEach{item->Text(format(item),fontSize=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(vertical=4.dp));HorizontalDivider(color=border)}
+}

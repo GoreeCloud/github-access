@@ -23,5 +23,19 @@ export function createApi(token, fetcher=fetch) {
   }
   throw Error('List exceeds preview pagination limit');
  }
- return {request,pages,create:(name,description,isPrivate)=>request('/user/repos','POST',{name,description,private:isPrivate,auto_init:true}),archive:(name)=>request(repoPath(name),'PATCH',{archived:true}),remove:(name,confirmation)=>{if(name!==confirmation)throw Error('Repository name must match exactly');return request(repoPath(name),'DELETE')}};
+ async function verifyTarget(name,expectedId) {
+  if(!Number.isSafeInteger(expectedId)||expectedId<=0)throw Error('Invalid repository identity');
+  const current=await request(repoPath(name));
+  if(current.id!==expectedId||current.full_name!==name||current.permissions?.admin!==true)throw Error('Repository identity or administrative permission changed. Reconnect before trying again.');
+ }
+ async function inspect(name) {
+  const path=repoPath(name);
+  const sections=await Promise.allSettled([
+   request(path+'/branches?per_page=20'),
+   request(path+'/commits?per_page=10'),
+   request(path+'/actions/runs?per_page=10')
+  ]);
+  return {branches:sections[0].status==='fulfilled'&&Array.isArray(sections[0].value)?sections[0].value:null,commits:sections[1].status==='fulfilled'&&Array.isArray(sections[1].value)?sections[1].value:null,runs:sections[2].status==='fulfilled'&&Array.isArray(sections[2].value.workflow_runs)?sections[2].value.workflow_runs:null};
+ }
+ return {request,pages,inspect,create:(name,description,isPrivate)=>request('/user/repos','POST',{name,description,private:isPrivate,auto_init:true}),archive:async(name,id)=>{await verifyTarget(name,id);return request(repoPath(name),'PATCH',{archived:true})},remove:(name,confirmation,id)=>{if(name!==confirmation)throw Error('Repository name must match exactly');return verifyTarget(name,id).then(()=>request(repoPath(name),'DELETE'))}};
 }
