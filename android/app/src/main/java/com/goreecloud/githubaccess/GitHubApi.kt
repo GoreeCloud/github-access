@@ -14,6 +14,14 @@ internal fun validateDeletion(name:String, confirmation:String) {
  require(name==confirmation) { "Repository name must match exactly" }
  repoPath(name)
 }
+internal fun validateTarget(name:String, expectedId:Long, actualName:String, actualId:Long, admin:Boolean) {
+ require(expectedId>0 && expectedId==actualId && name==actualName && admin) { "Repository identity or administrative permission changed. Reconnect before trying again." }
+}
+internal fun inspectionPaths(name:String):List<String> {
+ val path=repoPath(name)
+ return listOf(path+"/branches?per_page=20",path+"/commits?per_page=10",path+"/actions/runs?per_page=10")
+}
+internal data class RepoInspection(val branches:List<JSONObject>?,val commits:List<JSONObject>?,val runs:List<JSONObject>?)
 internal class GitHubApi(private val token:String) {
  private fun request(path:String, method:String="GET", body:JSONObject?=null):String {
   require(path.startsWith("/") && !path.startsWith("//") && !path.contains('\\'))
@@ -44,8 +52,23 @@ internal class GitHubApi(private val token:String) {
  private fun list(path:String):List<JSONObject>{val a=JSONArray(request(path));return List(a.length()){a.getJSONObject(it)}}
  fun events(login:String):List<JSONObject>{require(login.matches(Regex("[A-Za-z0-9-]+")));return list("/users/"+login+"/events?per_page=30")}
  fun notifications()=list("/notifications?per_page=50")
+ fun inspect(name:String):RepoInspection {
+  val paths=inspectionPaths(name)
+  return RepoInspection(
+   runCatching{list(paths[0])}.getOrNull(),
+   runCatching{list(paths[1])}.getOrNull(),
+   runCatching{val arr=JSONObject(request(paths[2])).getJSONArray("workflow_runs");List(arr.length()){arr.getJSONObject(it)}}.getOrNull()
+  )
+ }
  fun count(login:String, kind:String):Int{require(login.matches(Regex("[A-Za-z0-9-]+")));require(kind in listOf("issue","pr"));return JSONObject(request("/search/issues?q=user%3A"+login+"%20is%3Aopen%20is%3A"+kind+"&per_page=1")).getInt("total_count")}
  fun create(name:String,description:String,privateRepo:Boolean){require(name.matches(Regex("[A-Za-z0-9_.-]+")));request("/user/repos","POST",JSONObject().put("name",name).put("description",description).put("private",privateRepo).put("auto_init",true))}
  // HttpURLConnection does not reliably support PATCH; archive is deferred on Android.
- fun remove(name:String,confirmation:String){validateDeletion(name,confirmation);request(repoPath(name),"DELETE")}
+ fun remove(name:String,confirmation:String,expectedId:Long){
+  validateDeletion(name,confirmation)
+  require(expectedId>0) { "Invalid repository identity" }
+  val path=repoPath(name)
+  val current=JSONObject(request(path))
+  validateTarget(name,expectedId,current.optString("full_name"),current.optLong("id"),current.optJSONObject("permissions")?.optBoolean("admin")==true)
+  request(path,"DELETE")
+ }
 }

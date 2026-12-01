@@ -6,8 +6,9 @@ An independent developer-preview GitHub management client for native Android and
 
 - Read the authenticated user and accessible public/private repositories with pagination; search names/descriptions locally.
 - Recent account events and notifications where token permissions allow them.
+- Read-only repository details: default branch, stars/forks, first 20 branches, latest 10 commits and latest 10 Actions runs. Sections report unavailable permissions independently.
 - Open issue and pull request counts for repositories owned by the signed-in user; unavailable metrics are displayed as an em dash, not fabricated numbers.
-- Create personal repositories, defaulting to private. Administrative deletion requires exact full repository-name confirmation and is separately gated by GitHub permissions. Web also supports archiving.
+- Create personal repositories, defaulting to private. Administrative deletion requires exact full repository-name confirmation, a fresh matching GitHub repository ID/name and administrative permission. Web archiving also checks identity and permission. These checks reduce stale-target risk but are not atomic with the mutation; concurrent rename or replacement remains possible. A successful mutation followed by a failed refresh clears the stale list and requires reconnection.
 - Android uses Kotlin and native Jetpack Compose, not a WebView; web uses React.
 
 ## Development
@@ -24,6 +25,6 @@ The included container is for a separately qualified HTTPS reverse proxy: run `d
 
 ## Limitations and acceptance
 
-GitHub App/OAuth sign-in, secure persistent sessions, organization creation, workflows, code browsing, issues/PR management, Android archiving, real-account mutation acceptance, production deployment and signed release remain pending. Activity/notification previews show bounded recent results. Dashboard counts are scoped to the account's owned repositories and may be incomplete due to GitHub search visibility. Full GoreeCloud UI/Mesh/Identity/GoreeShield/Wardveil integration requires qualification; this is an original implementation of the founder-approved visual direction, not a claim of MIPS compliance.
+GitHub App/OAuth sign-in, secure persistent sessions, organization creation, workflow controls, code browsing, issues/PR management, Android archiving, real-account mutation acceptance, production deployment and signed release remain pending. Activity/notification previews show bounded recent results. Dashboard counts are scoped to the account's owned repositories and may be incomplete due to GitHub search visibility. Full GoreeCloud UI/Mesh/Identity/GoreeShield/Wardveil integration requires qualification; this is an original implementation of the founder-approved visual direction, not a claim of MIPS compliance.
 
 Source license: AGPL-3.0; see LICENSE. React, Vite, AndroidX, Kotlin, Gradle and their dependencies remain independently licensed third-party components. GitHub names and marks belong to their respective owners. No third-party GitHub UI code or brand artwork is bundled.
