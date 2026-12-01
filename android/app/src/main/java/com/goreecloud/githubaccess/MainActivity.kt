@@ -55,6 +55,8 @@ class MainActivity:ComponentActivity(){
  var error by remember{mutableStateOf("")}
  var creating by remember{mutableStateOf(false)}
  var selected by remember{mutableStateOf<JSONObject?>(null)}
+ var manage by remember{mutableStateOf(false)}
+ var codeOpen by remember{mutableStateOf(false)}
  val inspectedName=selected?.optString("full_name")
  var inspection by remember(inspectedName){mutableStateOf<RepoInspection?>(null)}
  var inspectionFailed by remember(inspectedName){mutableStateOf(false)}
@@ -87,8 +89,8 @@ class MainActivity:ComponentActivity(){
    }.let { @Suppress("UNCHECKED_CAST") val activity=it[0] as? List<JSONObject>; @Suppress("UNCHECKED_CAST") val notices=it[1] as? List<JSONObject>;events=activity;inbox=notices;issueCount=it[2] as? Int;prCount=it[3] as? Int }
   }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=e.message?:"Unable to connect"}finally{busy=false}
  }
- fun disconnect(){token="";draft="";login="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="";selected=null;creating=false}
- fun change(action:(GitHubApi)->Unit){val a=GitHubApi(token);scope.launch{
+ fun disconnect(){manage=false;codeOpen=false;token="";draft="";login="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="";selected=null;creating=false}
+ fun change(action:(GitHubApi)->Unit){if(!manage||busy)return;val a=GitHubApi(token,true);scope.launch{
   busy=true;error=""
   try{
    withContext(Dispatchers.IO){action(a)}
@@ -96,11 +98,11 @@ class MainActivity:ComponentActivity(){
    try{repos=withContext(Dispatchers.IO){a.repos()}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){repos=emptyList();login="";error="GitHub accepted the change, but refreshing failed. Disconnect and reconnect before further changes."}
   }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=(e.message?:"Request failed")+". Verify the current repository state before retrying."}finally{busy=false}
  }}
- fun newRepo(){name="";description="";privateRepo=true;creating=true}
+ fun newRepo(){if(!manage||busy)return;name="";description="";privateRepo=true;creating=true}
  val filtered=repos.filter{it.optString("full_name").contains(query,true)||it.optString("description").contains(query,true)}
  Scaffold(containerColor=bg,bottomBar={
   NavigationBar(containerColor=bg){tabs.forEachIndexed{index,t->NavigationBarItem(selected=tab==t,onClick={tab=t},icon={Text(symbols[index],fontSize=21.sp)},label={Text(t,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=surface,selectedIconColor=accent,selectedTextColor=accent,unselectedIconColor=muted,unselectedTextColor=muted))}}
- },floatingActionButton={if(login.isNotBlank())FloatingActionButton(onClick={newRepo()},containerColor=accent,contentColor=Color(0xff172c4b),shape=RoundedCornerShape(14.dp)){Text("+",fontSize=28.sp)}}){padding->
+ },floatingActionButton={if(login.isNotBlank()&&manage&&!busy)FloatingActionButton(onClick={newRepo()},containerColor=accent,contentColor=Color(0xff172c4b),shape=RoundedCornerShape(14.dp)){Text("+",fontSize=28.sp)}}){padding->
   LazyColumn(modifier=Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
    item{Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){Text("GitHub Access",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Surface(shape=RoundedCornerShape(24.dp),color=Color(0xff283a52),modifier=Modifier.size(40.dp).clickable{tab="Settings"}){Box(contentAlignment=Alignment.Center){Text(login.take(1).uppercase().ifEmpty{"G"},color=accent)}}}}
    item{OutlinedTextField(value=query,onValueChange={query=it;if(tab !in listOf("Home","Repos"))tab="Repos"},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search your repositories")},leadingIcon={Text("⌕",fontSize=22.sp)},shape=RoundedCornerShape(12.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Color(0xff202936),focusedContainerColor=Color(0xff202936),unfocusedBorderColor=Color.Transparent))}
@@ -113,21 +115,23 @@ class MainActivity:ComponentActivity(){
      item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Repositories",if(login.isBlank())null else repos.size,Modifier.weight(1f));Stat("Open issues",issueCount,Modifier.weight(1f))}}
      item{Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){Stat("Pull requests",prCount,Modifier.weight(1f));Stat("Workflow runs",null,Modifier.weight(1f))}}
      item{Row(verticalAlignment=Alignment.CenterVertically){Text("Your repositories",fontWeight=FontWeight.Bold,fontSize=17.sp,modifier=Modifier.weight(1f));TextButton(onClick={tab="Repos"}){Text("View all")}}}
-     items(filtered.take(6),key={it.optLong("id")}){r->RepoRow(r){confirmation="";selected=r}}
+     items(filtered.take(6),key={it.optLong("id")}){r->RepoRow(r){confirmation="";codeOpen=false;selected=r}}
      item{Text("Issue and PR totals cover owned repositories. Workflow totals are not available yet.",fontSize=12.sp,color=muted)}
     }
-    "Repos"->{item{Heading("Repositories")};items(filtered,key={it.optLong("id")}){r->RepoRow(r){confirmation="";selected=r}}}
+    "Repos"->{item{Heading("Repositories")};items(filtered,key={it.optLong("id")}){r->RepoRow(r){confirmation="";codeOpen=false;selected=r}}}
     "Activity"->{item{Heading("Recent activity")};if(events==null)item{Text("Activity unavailable or not connected.",color=muted)}else items(events.orEmpty()){e->InfoRow(e.optString("type"),e.optJSONObject("repo")?.optString("name").orEmpty()+" · "+e.optString("created_at"))}}
     "Inbox"->{item{Heading("Notifications")};if(inbox==null)item{Text("Notifications unavailable or not connected.",color=muted)}else items(inbox.orEmpty()){n->InfoRow(n.optJSONObject("subject")?.optString("title").orEmpty(),n.optJSONObject("repository")?.optString("full_name").orEmpty())}}
-    "Settings"->{item{Heading("Settings");Text(if(login.isBlank())"Not connected" else "Connected as "+login,color=muted);if(token.isNotBlank())Button(onClick={disconnect()},enabled=!busy){Text("Disconnect")};Text("Session-only credentials. No analytics or token persistence.",color=muted)}}
+    "Settings"->{item{Heading("Settings");Text(if(login.isBlank())"Not connected" else "Connected as "+login,color=muted);if(token.isNotBlank())Button(onClick={disconnect()},enabled=!busy){Text("Disconnect")};Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=manage,onCheckedChange={manage=it},enabled=login.isNotBlank()&&!busy);Spacer(Modifier.width(8.dp));Text("Enable repository management for this session")};Text(if(manage)"Management enabled. GitHub permissions still apply." else "Read-only mode. Enable management to create or delete repositories.",color=muted);Text("Session-only credentials. No analytics or token persistence.",color=muted)}}
    }
   }
  }
  if(creating)AlertDialog(onDismissRequest={if(!busy)creating=false},title={Text("Create repository")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("Name")},singleLine=true);OutlinedTextField(description,{description=it},label={Text("Description")});Row(verticalAlignment=Alignment.CenterVertically){Checkbox(privateRepo,{privateRepo=it});Text("Private repository")};if(error.isNotBlank())Text(error,color=Color(0xffffb9c0))}},confirmButton={Button(onClick={change{it.create(name,description,privateRepo)}},enabled=!busy&&name.matches(Regex("[A-Za-z0-9_.-]+"))){Text("Create")}},dismissButton={TextButton(onClick={creating=false},enabled=!busy){Text("Cancel")}})
- selected?.let{r->val full=r.optString("full_name");val admin=r.optJSONObject("permissions")?.optBoolean("admin")==true
-  AlertDialog(onDismissRequest={if(!busy)selected=null},title={Text(full)},text={
+ selected?.let{r->val full=r.optString("full_name");val admin=manage&&r.optJSONObject("permissions")?.optBoolean("admin")==true
+  if(codeOpen)CodeExplorer(token,r.optString("full_name"),r.optString("default_branch")){codeOpen=false}
+  else AlertDialog(onDismissRequest={if(!busy)selected=null},title={Text(full)},text={
    Column(Modifier.heightIn(max=420.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
     Text(r.optString("description","No description"),color=muted)
+    Button(onClick={codeOpen=true},enabled=!busy){Text("Browse files")}
     Text("Default branch: "+r.optString("default_branch","Unknown"),fontWeight=FontWeight.Medium)
     Text("Stars "+r.optInt("stargazers_count")+" · Forks "+r.optInt("forks_count"),color=muted)
     val details=inspection
