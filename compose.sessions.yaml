@@ -1,0 +1,9 @@
+# Use only with a verified HTTPS reverse proxy and an owner-only .env.
+services:
+  web:
+    environment:
+      GCA_ORIGIN: ${GCA_ORIGIN:?Exact HTTPS origin required}
+      GCA_SESSION_KEY: ${GCA_SESSION_KEY:?Random base64 32-byte key required}
+      GCA_SESSION_DIR: /sessions
+    volumes:
+      - ./session-data:/sessions

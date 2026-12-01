@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -42,7 +43,11 @@ class MainActivity:ComponentActivity(){
 
 @Composable private fun Dashboard(){
  var tab by remember{mutableStateOf("Home")}
+ val context=LocalContext.current
+ val store=remember{SessionStore(context)}
  var token by remember{mutableStateOf("")}
+ var restored by remember{mutableStateOf(false)}
+ var retry by remember{mutableIntStateOf(0)}
  var draft by remember{mutableStateOf("")}
  var query by remember{mutableStateOf("")}
  var login by remember{mutableStateOf("")}
@@ -55,7 +60,7 @@ class MainActivity:ComponentActivity(){
  var error by remember{mutableStateOf("")}
  var creating by remember{mutableStateOf(false)}
  var selected by remember{mutableStateOf<JSONObject?>(null)}
- var manage by remember{mutableStateOf(false)}
+ var manage by remember{mutableStateOf(true)}
  var codeOpen by remember{mutableStateOf(false)}
  val inspectedName=selected?.optString("full_name")
  var inspection by remember(inspectedName){mutableStateOf<RepoInspection?>(null)}
@@ -72,12 +77,17 @@ class MainActivity:ComponentActivity(){
  val scope=rememberCoroutineScope()
  val tabs=listOf("Home","Repos","Activity","Inbox","Settings")
  val symbols=listOf("⌂","▤","〰","▣","⚙")
- LaunchedEffect(token){
-  if(token.isBlank())return@LaunchedEffect
+ LaunchedEffect(Unit){
+  try{token=withContext(Dispatchers.IO){store.load()}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Saved sign-in could not be restored. Connect again."}
+  finally{restored=true}
+ }
+ LaunchedEffect(token,retry,restored){
+  if(token.isBlank()||!restored)return@LaunchedEffect
   busy=true;error=""
   try{
    val a=GitHubApi(token)
    val u=withContext(Dispatchers.IO){a.user()}
+   try{withContext(Dispatchers.IO){store.save(token)}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Connected, but encrypted sign-in could not be saved."}
    val r=withContext(Dispatchers.IO){a.repos()}
    login=u.getString("login");repos=r
    withContext(Dispatchers.IO){
@@ -87,9 +97,17 @@ class MainActivity:ComponentActivity(){
     val p=runCatching{a.count(u.getString("login"),"pr")}.getOrNull()
     listOf(e,n,i,p)
    }.let { @Suppress("UNCHECKED_CAST") val activity=it[0] as? List<JSONObject>; @Suppress("UNCHECKED_CAST") val notices=it[1] as? List<JSONObject>;events=activity;inbox=notices;issueCount=it[2] as? Int;prCount=it[3] as? Int }
-  }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=e.message?:"Unable to connect"}finally{busy=false}
+  }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){
+   if(e is GitHubHttpException && e.status==401){
+    try{withContext(Dispatchers.IO){store.clear()};token="";login="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="GitHub sign-in expired or was revoked. Connect again."}catch(c:kotlinx.coroutines.CancellationException){throw c}catch(c:Exception){error="Sign-in rejected; saved session could not be cleared. Disconnect to retry."}
+   }else error=e.message?:"Unable to connect. Retry without entering your token again."
+  }finally{busy=false}
  }
- fun disconnect(){manage=false;codeOpen=false;token="";draft="";login="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="";selected=null;creating=false}
+ fun disconnect(){if(busy)return;scope.launch{
+  busy=true
+  try{withContext(Dispatchers.IO){store.clear()};manage=true;codeOpen=false;token="";draft="";login="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="";selected=null;creating=false}
+  catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Could not clear saved sign-in. Retry disconnect."}finally{busy=false}
+ }}
  fun change(action:(GitHubApi)->Unit){if(!manage||busy)return;val a=GitHubApi(token,true);scope.launch{
   busy=true;error=""
   try{
@@ -106,9 +124,9 @@ class MainActivity:ComponentActivity(){
   LazyColumn(modifier=Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
    item{Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){Text("GitHub Access",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Surface(shape=RoundedCornerShape(24.dp),color=Color(0xff283a52),modifier=Modifier.size(40.dp).clickable{tab="Settings"}){Box(contentAlignment=Alignment.Center){Text(login.take(1).uppercase().ifEmpty{"G"},color=accent)}}}}
    item{OutlinedTextField(value=query,onValueChange={query=it;if(tab !in listOf("Home","Repos"))tab="Repos"},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search your repositories")},leadingIcon={Text("⌕",fontSize=22.sp)},shape=RoundedCornerShape(12.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Color(0xff202936),focusedContainerColor=Color(0xff202936),unfocusedBorderColor=Color.Transparent))}
-   if(error.isNotBlank())item{Text(error,color=Color(0xffffb9c0))}
-   if(busy)item{LinearProgressIndicator(modifier=Modifier.fillMaxWidth())}
-   if(token.isBlank())item{Column(Modifier.fillMaxWidth().background(surface,RoundedCornerShape(12.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Connect GitHub",fontWeight=FontWeight.Bold,fontSize=18.sp);Text("Use a short-lived, least-privilege personal access token. It stays in memory only.",color=muted,fontSize=13.sp);OutlinedTextField(draft,{draft=it},label={Text("Personal access token")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth());Button(onClick={token=draft.trim();draft=""},enabled=draft.isNotBlank()){Text("Connect")}}}
+   if(error.isNotBlank())item{Text(error,color=Color(0xffffb9c0));if(token.isNotBlank()&&!busy)TextButton(onClick={retry++}){Text("Retry connection")}}
+   if(!restored||busy)item{LinearProgressIndicator(modifier=Modifier.fillMaxWidth())}
+   if(restored&&token.isBlank())item{Column(Modifier.fillMaxWidth().background(surface,RoundedCornerShape(12.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Connect GitHub",fontWeight=FontWeight.Bold,fontSize=18.sp);Text("Connect once with a scoped GitHub token. Sign-in is encrypted on this device and restored until you disconnect or GitHub rejects it.",color=muted,fontSize=13.sp);OutlinedTextField(draft,{draft=it},label={Text("Personal access token")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth());Button(onClick={token=draft.trim();draft=""},enabled=draft.isNotBlank()){Text("Connect")}}}
    when(tab){
     "Home"->{
      item{Heading("Overview")}
@@ -121,7 +139,7 @@ class MainActivity:ComponentActivity(){
     "Repos"->{item{Heading("Repositories")};items(filtered,key={it.optLong("id")}){r->RepoRow(r){confirmation="";codeOpen=false;selected=r}}}
     "Activity"->{item{Heading("Recent activity")};if(events==null)item{Text("Activity unavailable or not connected.",color=muted)}else items(events.orEmpty()){e->InfoRow(e.optString("type"),e.optJSONObject("repo")?.optString("name").orEmpty()+" · "+e.optString("created_at"))}}
     "Inbox"->{item{Heading("Notifications")};if(inbox==null)item{Text("Notifications unavailable or not connected.",color=muted)}else items(inbox.orEmpty()){n->InfoRow(n.optJSONObject("subject")?.optString("title").orEmpty(),n.optJSONObject("repository")?.optString("full_name").orEmpty())}}
-    "Settings"->{item{Heading("Settings");Text(if(login.isBlank())"Not connected" else "Connected as "+login,color=muted);if(token.isNotBlank())Button(onClick={disconnect()},enabled=!busy){Text("Disconnect")};Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=manage,onCheckedChange={manage=it},enabled=login.isNotBlank()&&!busy);Spacer(Modifier.width(8.dp));Text("Enable repository management for this session")};Text(if(manage)"Management enabled. GitHub permissions still apply." else "Read-only mode. Enable management to create or delete repositories.",color=muted);Text("Session-only credentials. No analytics or token persistence.",color=muted)}}
+    "Settings"->{item{Heading("Settings");Text(if(login.isBlank())"Not connected" else "Connected as "+login,color=muted);if(token.isNotBlank())Button(onClick={disconnect()},enabled=!busy){Text("Disconnect")};Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=manage,onCheckedChange={manage=it},enabled=login.isNotBlank()&&!busy);Spacer(Modifier.width(8.dp));Text("Repository management")};Text(if(manage)"Management enabled. GitHub permissions still apply." else "Read-only mode. Enable management to create or delete repositories.",color=muted);Text("Encrypted device-local sign-in. Disconnect removes the saved session. GitHub token expiry and revocation still apply.",color=muted)}}
    }
   }
  }

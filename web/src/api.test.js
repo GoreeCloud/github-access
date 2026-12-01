@@ -35,3 +35,7 @@ test('browse resolves branch then pins reads to commit and does not follow retur
  const sha='a'.repeat(40);const calls=[];const api=createApi('fixture',async(u,o)=>{calls.push(u.pathname+u.search);assert.equal(o.method,'GET');assert.equal(u.origin,'https://api.github.com');return {ok:true,status:200,json:async()=>u.pathname.includes('/commits/')?{sha}:[{name:'z',type:'file',download_url:'https://other.example/'},{name:'dir',type:'dir'},{name:'sub',type:'file',submodule_git_url:'https://other.example/'}]}});
  assert.equal(await api.snapshot('a/b','main'),sha);const r=await api.browse('a/b',[],sha);assert.equal(r.entries[0].type,'dir');assert.equal(r.entries.find(e=>e.name==='sub').type,'submodule');assert.deepEqual(calls,['/repos/a/b/commits/main','/repos/a/b/contents?ref='+sha]);
 });
+test('persistent web session uses only same-origin cookie transport',async()=>{
+ const api=createApi('server-session',async(u,o)=>{assert.equal(u,'/api/github/user');assert.equal(o.headers.Authorization,undefined);assert.equal(o.headers['X-GC-Client'],'1');assert.equal(o.credentials,'same-origin');return {ok:true,status:200,json:async()=>({login:'fixture'})}});
+ assert.equal((await api.request('/user')).login,'fixture');
+});

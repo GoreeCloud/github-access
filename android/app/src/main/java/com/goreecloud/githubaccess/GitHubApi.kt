@@ -45,6 +45,7 @@ internal sealed interface BrowseResult{
  data class Directory(val entries:List<FileEntry>):BrowseResult
  data class File(val text:String):BrowseResult
 }
+internal class GitHubHttpException(val status:Int):Exception("GitHub request failed ("+status+"). Check permissions and rate limits.")
 internal class GitHubApi(private val token:String,private val allowWrites:Boolean=false) {
  private fun request(path:String, method:String="GET", body:JSONObject?=null):String {
   if(method!="GET")requireWrite(allowWrites)
@@ -59,7 +60,7 @@ internal class GitHubApi(private val token:String,private val allowWrites:Boolea
    conn.setRequestProperty("X-GitHub-Api-Version","2022-11-28")
    if(body!=null){conn.doOutput=true;conn.setRequestProperty("Content-Type","application/json");conn.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}}
    val status=conn.responseCode
-   check(status in 200..299) { "GitHub request failed ("+status+"). Check permissions and rate limits." }
+   if(status !in 200..299)throw GitHubHttpException(status)
    return if(status==204) "" else conn.inputStream.bufferedReader().use{it.readText()}
   } finally { conn.disconnect() }
  }

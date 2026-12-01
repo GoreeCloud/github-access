@@ -1,6 +1,6 @@
 # Authorization architecture and acceptance gates
 
-Status: proposed; not implemented or deployed. Current developer preview uses an owner-entered, short-lived least-privilege personal access token held in memory. Application read-only mode denies non-GET requests by default; it does not narrow the GitHub token itself.
+Status: proposed; not implemented or deployed. Current developer preview uses an owner-entered scoped personal access token. Android encrypts it with Android Keystore; configured web backend uses encrypted server storage and an opaque cookie. Repository management is enabled by default per founder direction; optional read-only mode rejects client writes but does not narrow the GitHub token itself.
 
 ## Recommended target
 
