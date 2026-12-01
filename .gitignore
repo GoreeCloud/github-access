@@ -5,7 +5,10 @@ dist/
 local.properties
 .env
 .env.*
+!.env.example
 *.jks
 *.keystore
 
 .kotlin/
+
+/session-data/
