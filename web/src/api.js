@@ -4,8 +4,21 @@ export function repoPath(fullName) {
  if(parts.length !== 2 || parts.some(p=>!p || p==='.' || p==='..' || !/^[A-Za-z0-9_.-]+$/.test(p))) throw Error('Invalid repository name');
  return '/repos/'+parts.map(encodeURIComponent).join('/');
 }
-export function createApi(token, fetcher=fetch) {
+export const FILE_LIMIT=128*1024;
+export function contentPath(name,parts,sha){
+ if(!Array.isArray(parts)||parts.length>40||parts.some(p=>typeof p!=='string'||!p||p==='.'||p==='..'||/[\\/\u0000-\u001f\u007f]/.test(p)||p.length>255))throw Error('Invalid file path');
+ if(!/^[a-f0-9]{40}$/i.test(sha))throw Error('Invalid commit identity');
+ return repoPath(name)+'/contents'+(parts.length?'/'+parts.map(encodeURIComponent).join('/'):'')+'?ref='+sha;
+}
+export function decodeFile(file){
+ if(file?.type!=='file'||file.encoding!=='base64'||!Number.isInteger(file.size)||file.size<0||file.size>FILE_LIMIT||typeof file.content!=='string'||file.content.length>FILE_LIMIT*2)throw Error('Only small UTF-8 text files are supported.');
+ const bytes=Uint8Array.from(atob(file.content.replace(/\s/g,'')),c=>c.charCodeAt(0));
+ if(bytes.length!==file.size||bytes.includes(0))throw Error('Binary or incomplete file');
+ return new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+}
+export function createApi(token, fetcher=fetch, allowWrites=false) {
  async function request(path, method='GET', data) {
+  if(method!=='GET'&&!allowWrites)throw Error('Read-only session. Enable repository management in Settings.');
   if(!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) throw Error('Invalid API path');
   const url = new URL(path,base);
   if(url.origin!==base) throw Error('Invalid API origin');
@@ -23,6 +36,21 @@ export function createApi(token, fetcher=fetch) {
   }
   throw Error('List exceeds preview pagination limit');
  }
+ async function snapshot(name,branch){
+  if(typeof branch!=='string'||!branch||branch.length>255||/[\u0000-\u001f\u007f]/.test(branch)||branch==='.'||branch==='..')throw Error('Invalid branch');
+  const commit=await request(repoPath(name)+'/commits/'+encodeURIComponent(branch));
+  if(!/^[a-f0-9]{40}$/i.test(commit.sha))throw Error('Invalid commit identity');
+  return commit.sha;
+ }
+ async function browse(name,parts,sha){
+  const data=await request(contentPath(name,parts,sha));
+  if(Array.isArray(data)){
+   if(data.length>=1000)throw Error('Directory exceeds preview limit; browse on GitHub.');
+   return {kind:'directory',entries:data.filter(e=>e&&typeof e.name==='string').map(e=>({name:e.name,type:e.submodule_git_url?'submodule':e.type,size:e.size})).sort((a,b)=>Number(b.type==='dir')-Number(a.type==='dir')||a.name.localeCompare(b.name))};
+  }
+  if(data?.submodule_git_url||data?.target)throw Error('Linked files are not supported');
+  return {kind:'file',text:decodeFile(data)};
+ }
  async function verifyTarget(name,expectedId) {
   if(!Number.isSafeInteger(expectedId)||expectedId<=0)throw Error('Invalid repository identity');
   const current=await request(repoPath(name));
@@ -37,5 +65,5 @@ export function createApi(token, fetcher=fetch) {
   ]);
   return {branches:sections[0].status==='fulfilled'&&Array.isArray(sections[0].value)?sections[0].value:null,commits:sections[1].status==='fulfilled'&&Array.isArray(sections[1].value)?sections[1].value:null,runs:sections[2].status==='fulfilled'&&Array.isArray(sections[2].value.workflow_runs)?sections[2].value.workflow_runs:null};
  }
- return {request,pages,inspect,create:(name,description,isPrivate)=>request('/user/repos','POST',{name,description,private:isPrivate,auto_init:true}),archive:async(name,id)=>{await verifyTarget(name,id);return request(repoPath(name),'PATCH',{archived:true})},remove:(name,confirmation,id)=>{if(name!==confirmation)throw Error('Repository name must match exactly');return verifyTarget(name,id).then(()=>request(repoPath(name),'DELETE'))}};
+ return {request,pages,inspect,snapshot,browse,create:(name,description,isPrivate)=>request('/user/repos','POST',{name,description,private:isPrivate,auto_init:true}),archive:async(name,id)=>{if(!allowWrites)throw Error('Read-only session');await verifyTarget(name,id);return request(repoPath(name),'PATCH',{archived:true})},remove:(name,confirmation,id)=>{if(!allowWrites)throw Error('Read-only session');if(name!==confirmation)throw Error('Repository name must match exactly');return verifyTarget(name,id).then(()=>request(repoPath(name),'DELETE'))}};
 }

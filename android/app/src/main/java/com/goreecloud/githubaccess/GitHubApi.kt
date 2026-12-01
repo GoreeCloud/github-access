@@ -2,6 +2,10 @@ package com.goreecloud.githubaccess
 
 import java.net.URL
 import java.net.HttpURLConnection
+import java.net.URLEncoder
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
+import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -22,8 +26,28 @@ internal fun inspectionPaths(name:String):List<String> {
  return listOf(path+"/branches?per_page=20",path+"/commits?per_page=10",path+"/actions/runs?per_page=10")
 }
 internal data class RepoInspection(val branches:List<JSONObject>?,val commits:List<JSONObject>?,val runs:List<JSONObject>?)
-internal class GitHubApi(private val token:String) {
+internal const val FILE_LIMIT=128*1024
+internal fun encodeSegment(value:String)=URLEncoder.encode(value, "UTF-8").replace("+","%20")
+internal fun contentPath(name:String,parts:List<String>,sha:String):String{
+ require(parts.size<=40 && parts.all{it.isNotEmpty() && it.length<=255 && it!="." && it!=".." && it.none{c->c=='/'||c.code==92||c.code<32||c.code==127}}){"Invalid file path"}
+ require(sha.matches(Regex("[a-fA-F0-9]{40}"))){"Invalid commit identity"}
+ return repoPath(name)+"/contents"+(if(parts.isEmpty())"" else "/"+parts.joinToString("/"){encodeSegment(it)})+"?ref="+sha
+}
+internal fun decodeFile(size:Int,encoding:String,content:String):String{
+ require(size in 0..FILE_LIMIT && encoding=="base64" && content.length<=FILE_LIMIT*2){"Only small UTF-8 text files are supported."}
+ val bytes=Base64.getDecoder().decode(content.filterNot{it.isWhitespace()})
+ require(bytes.size==size && bytes.none{it.toInt()==0}){"Binary or incomplete file"}
+ return Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
+}
+internal fun requireWrite(enabled:Boolean){check(enabled){"Read-only session. Enable repository management in Settings."}}
+internal data class FileEntry(val name:String,val type:String,val size:Long)
+internal sealed interface BrowseResult{
+ data class Directory(val entries:List<FileEntry>):BrowseResult
+ data class File(val text:String):BrowseResult
+}
+internal class GitHubApi(private val token:String,private val allowWrites:Boolean=false) {
  private fun request(path:String, method:String="GET", body:JSONObject?=null):String {
+  if(method!="GET")requireWrite(allowWrites)
   require(path.startsWith("/") && !path.startsWith("//") && !path.contains('\\'))
   val conn=URL("https://api.github.com"+path).openConnection() as HttpURLConnection
   try {
@@ -60,10 +84,29 @@ internal class GitHubApi(private val token:String) {
    runCatching{val arr=JSONObject(request(paths[2])).getJSONArray("workflow_runs");List(arr.length()){arr.getJSONObject(it)}}.getOrNull()
   )
  }
+ fun snapshot(name:String,branch:String):String{
+  require(branch.isNotEmpty() && branch.length<=255 && branch!="." && branch!=".." && branch.none{it.code<32||it.code==127}){"Invalid branch"}
+  val sha=JSONObject(request(repoPath(name)+"/commits/"+encodeSegment(branch))).optString("sha")
+  require(sha.matches(Regex("[a-fA-F0-9]{40}"))){"Invalid commit identity"}
+  return sha
+ }
+ fun browse(name:String,parts:List<String>,sha:String):BrowseResult{
+  val body=request(contentPath(name,parts,sha)).trimStart()
+  if(body.startsWith("[")){
+   val a=JSONArray(body)
+   require(a.length()<1000){"Directory exceeds preview limit; browse on GitHub."}
+   val entries=List(a.length()){i->val e=a.getJSONObject(i);FileEntry(e.getString("name"),if(!e.isNull("submodule_git_url"))"submodule" else e.optString("type"),e.optLong("size"))}
+   return BrowseResult.Directory(entries.sortedWith(compareBy<FileEntry>{it.type!="dir"}.thenBy{it.name.lowercase()}))
+  }
+  val f=JSONObject(body)
+  require(f.optString("type")=="file" && f.isNull("submodule_git_url") && f.isNull("target")){"Linked or unsupported file"}
+  return BrowseResult.File(decodeFile(f.getInt("size"),f.optString("encoding"),f.getString("content")))
+ }
  fun count(login:String, kind:String):Int{require(login.matches(Regex("[A-Za-z0-9-]+")));require(kind in listOf("issue","pr"));return JSONObject(request("/search/issues?q=user%3A"+login+"%20is%3Aopen%20is%3A"+kind+"&per_page=1")).getInt("total_count")}
  fun create(name:String,description:String,privateRepo:Boolean){require(name.matches(Regex("[A-Za-z0-9_.-]+")));request("/user/repos","POST",JSONObject().put("name",name).put("description",description).put("private",privateRepo).put("auto_init",true))}
  // HttpURLConnection does not reliably support PATCH; archive is deferred on Android.
  fun remove(name:String,confirmation:String,expectedId:Long){
+  requireWrite(allowWrites)
   validateDeletion(name,confirmation)
   require(expectedId>0) { "Invalid repository identity" }
   val path=repoPath(name)
