@@ -48,3 +48,7 @@ Normal connected screens allow screenshots and recording by default, including r
 ### Android profile photo
 
 The authenticated GitHub account ID and avatar URL identify the header avatar. Only the HTTPS GitHub avatar host and exact account path are allowed; no token or external URL is forwarded, and redirects are refused. The Android system photo picker can replace the displayed photo with a device-only, per-account resized JPEG in private app storage; no broad media permission or upload. Settings offers reset to the GitHub photo, refresh and initials fallback. JPEG/PNG/WebP input capped at 8 MiB, dimensions and pixel count checked before downsampling. No change to GitHub account's actual profile photo.
+
+### Native interface refresh
+
+Android 0.1.8-dev redesigns all five main destinations with compact fixed headers, destination-specific actions, current GC UI glyphs (MIT notice in docs/GC-UI-LICENSE.txt), semantic surface cards, repository visibility filters and name sorting, human-readable chronological activity, actionable notification states, grouped settings and separate destructive confirmation. Existing authentication, capture policy, profile photo and management safeguards remain intact. Workflow totals remain unavailable.
