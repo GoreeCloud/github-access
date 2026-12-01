@@ -1,5 +1,6 @@
 package com.goreecloud.githubaccess
 
+import java.time.Instant
 import java.net.URL
 import java.net.HttpURLConnection
 import java.net.URLEncoder
@@ -39,6 +40,12 @@ internal fun decodeFile(size:Int,encoding:String,content:String):String{
  require(bytes.size==size && bytes.none{it.toInt()==0}){"Binary or incomplete file"}
  return Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
 }
+internal fun boundedApiResponse(input:java.io.InputStream):String{
+ val out=java.io.ByteArrayOutputStream()
+ val buffer=ByteArray(8192)
+ while(true){val n=input.read(buffer);if(n<0)break;if(n==0)continue;require(out.size()+n<=4*1024*1024){"GitHub response exceeds preview limit"};out.write(buffer,0,n)}
+ return out.toString(Charsets.UTF_8.name())
+}
 internal fun requireWrite(enabled:Boolean){check(enabled){"Read-only session. Enable repository management in Settings."}}
 internal data class FileEntry(val name:String,val type:String,val size:Long)
 internal sealed interface BrowseResult{
@@ -61,7 +68,7 @@ internal class GitHubApi(private val token:String,private val allowWrites:Boolea
    if(body!=null){conn.doOutput=true;conn.setRequestProperty("Content-Type","application/json");conn.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}}
    val status=conn.responseCode
    if(status !in 200..299)throw GitHubHttpException(status)
-   return if(status==204) "" else conn.inputStream.bufferedReader().use{it.readText()}
+   return if(status==204) "" else conn.inputStream.use{boundedApiResponse(it)}
   } finally { conn.disconnect() }
  }
  fun user()=JSONObject(request("/user"))
@@ -77,6 +84,7 @@ internal class GitHubApi(private val token:String,private val allowWrites:Boolea
  private fun list(path:String):List<JSONObject>{val a=JSONArray(request(path));return List(a.length()){a.getJSONObject(it)}}
  fun events(login:String):List<JSONObject>{require(login.matches(Regex("[A-Za-z0-9-]+")));return list("/users/"+login+"/events?per_page=30")}
  fun notifications()=list("/notifications?per_page=50")
+ fun workflowCount(name:String,now:Instant):Int=JSONObject(request(workflowCountPath(name,now))).getInt("total_count").also{require(it>=0)}
  fun inspect(name:String):RepoInspection {
   val paths=inspectionPaths(name)
   return RepoInspection(

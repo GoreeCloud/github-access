@@ -52,3 +52,7 @@ The authenticated GitHub account ID and avatar URL identify the header avatar. O
 ### Native interface refresh
 
 Android 0.1.8-dev redesigns all five main destinations with compact fixed headers, destination-specific actions, current GC UI glyphs (MIT notice in docs/GC-UI-LICENSE.txt), semantic surface cards, repository visibility filters and name sorting, human-readable chronological activity, actionable notification states, grouped settings and separate destructive confirmation. Existing authentication, capture policy, profile photo and management safeguards remain intact. Workflow totals remain unavailable.
+
+### Workflow overview and repository workspace
+
+Android 0.1.9-dev adds a seven-day workflow count across at most 30 owned repositories, four requests at a time, with explicit partial coverage and provider result cap. Requires Actions read access. No failure is counted as zero. Repository details now use a full-height workspace with Overview, Branches, Commits and Actions tabs; file browsing and explicit deletion confirmation retained. API responses are bounded to 4 MiB.
