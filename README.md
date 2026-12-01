@@ -1,1 +1,29 @@
-# github-access
+# GoreeCloud GitHub Access
+
+An independent developer-preview GitHub management client for native Android and a self-hosted browser application. The approved dashboard uses navy surfaces, rounded repository cards, blue accents, search, overview metrics, five navigation sections and a repository creation action. It is not an official GitHub product.
+
+## Current capabilities
+
+- Read the authenticated user and accessible public/private repositories with pagination; search names/descriptions locally.
+- Recent account events and notifications where token permissions allow them.
+- Open issue and pull request counts for repositories owned by the signed-in user; unavailable metrics are displayed as an em dash, not fabricated numbers.
+- Create personal repositories, defaulting to private. Administrative deletion requires exact full repository-name confirmation and is separately gated by GitHub permissions. Web also supports archiving.
+- Android uses Kotlin and native Jetpack Compose, not a WebView; web uses React.
+
+## Development
+
+Web: Node 24, run `cd web && npm ci && npm test && npm run build`. For local development use `npm run dev` on loopback. For a native Android build use JDK 17 or a compatible newer JDK, Gradle 9.5.0, Android SDK platform 37.1, and run `gradle -p android :app:testDebugUnitTest :app:assembleDebug`. A debug APK is not a signed production release.
+
+## Privacy and security
+
+This preview accepts a short-lived personal access token entered directly by the owner. Clients send it only to HTTPS api.github.com, reject redirects, and keep it in process/tab memory, not persistent storage. Do not use a broad or long-lived production token; use appropriate repository grants and permissions, especially administration for deletion. A token in browser memory remains accessible to script executing in that origin; never deploy an untrusted build or enable third-party scripts. No telemetry, server-side token storage, or credential synchronization is included. Use a separate disposable repo for mutation tests. GitHub authorization governs actual API visibility and permissions. No GitHub credentials or private account data belong in source, test fixtures, logs or APKs.
+
+## Deployment
+
+The included container is for a separately qualified HTTPS reverse proxy: run `docker compose up --build -d` on an authorized host after verifying images, ports, domain and access policy. Default host binding is loopback only on port 8780. Do not expose plain HTTP or an unreviewed public instance. This is deployment configuration, not evidence of a live deployment.
+
+## Limitations and acceptance
+
+GitHub App/OAuth sign-in, secure persistent sessions, organization creation, workflows, code browsing, issues/PR management, Android archiving, real-account mutation acceptance, production deployment and signed release remain pending. Activity/notification previews show bounded recent results. Dashboard counts are scoped to the account's owned repositories and may be incomplete due to GitHub search visibility. Full GoreeCloud UI/Mesh/Identity/GoreeShield/Wardveil integration requires qualification; this is an original implementation of the founder-approved visual direction, not a claim of MIPS compliance.
+
+Source license: AGPL-3.0; see LICENSE. React, Vite, AndroidX, Kotlin, Gradle and their dependencies remain independently licensed third-party components. GitHub names and marks belong to their respective owners. No third-party GitHub UI code or brand artwork is bundled.
