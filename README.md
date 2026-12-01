@@ -40,3 +40,7 @@ Source license: AGPL-3.0; see LICENSE. React, Vite, AndroidX, Kotlin, Gradle and
 ### Appearance
 
 Light is the default on web and Android. Settings offers Dark, with only the appearance preference saved locally. Current semantic colors and Iris accent roles are mapped from GoreeCloud/gc-ui 605bfb29ae6c83ecc75896b0abcda330fe193401 (alpha, provisional palette). The original launcher identity is unchanged. Switching appearance does not reset authentication or repository data.
+
+### Android screen capture
+
+Normal connected screens allow screenshots and recording by default, including repository details. Settings > Privacy > Block screenshots restores app-wide protection; the preference is stored only on the device. Credential entry and startup before session restoration remain protected with FLAG_SECURE, including before sign-out or rejected credentials return to sign-in. Screenshots can contain private repository data; use care when sharing. No changes to encrypted session storage or management defaults.
