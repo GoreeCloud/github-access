@@ -1,6 +1,17 @@
 package com.goreecloud.githubaccess
 
 import android.os.Bundle
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -68,6 +79,15 @@ class MainActivity:ComponentActivity(){
  var draft by remember{mutableStateOf("")}
  var query by remember{mutableStateOf("")}
  var login by remember{mutableStateOf("")}
+ var accountId by remember{mutableLongStateOf(0)}
+ var avatarUrl by remember{mutableStateOf("")}
+ var photoRefresh by remember{mutableIntStateOf(0)}
+ var photoError by remember{mutableStateOf("")}
+ var photoBusy by remember{mutableStateOf(false)}
+ var pendingPickerAccount by remember{mutableLongStateOf(0)}
+ val photoStore=remember{ProfilePhotoStore(context)}
+ var photo by remember(accountId){mutableStateOf<Bitmap?>(null)}
+ var customPhoto by remember(accountId){mutableStateOf(false)}
  var repos by remember{mutableStateOf<List<JSONObject>>(emptyList())}
  var events by remember{mutableStateOf<List<JSONObject>?>(null)}
  var inbox by remember{mutableStateOf<List<JSONObject>?>(null)}
@@ -92,6 +112,38 @@ class MainActivity:ComponentActivity(){
  var privateRepo by remember{mutableStateOf(true)}
  var confirmation by remember{mutableStateOf("")}
  val scope=rememberCoroutineScope()
+ LaunchedEffect(accountId,avatarUrl,photoRefresh){
+  if(accountId<=0)return@LaunchedEffect
+  val id=accountId
+  photoError=""
+  try{
+   val local=withContext(Dispatchers.IO){photoStore.local(id)}
+   customPhoto=local!=null
+   photo=local?:withContext(Dispatchers.IO){photoStore.remote(id,avatarUrl)}
+  }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){photoError="Profile photo unavailable. You can choose a local photo."}
+ }
+ val picker=rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()){uri->
+  val id=pendingPickerAccount;pendingPickerAccount=0
+  if(uri!=null&&id>0&&id==accountId){
+   scope.launch{
+    photoBusy=true;photoError=""
+    try{
+     val image=withContext(Dispatchers.IO){photoStore.choose(id,uri)}
+     if(accountId==id){photo=image;customPhoto=true;photoRefresh++}
+    }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){photoError="Could not use that photo. Choose a JPEG, PNG or WebP under 8 MiB."}
+    finally{photoBusy=false}
+   }
+  }
+ }
+ fun useGitHubPhoto(){
+  val id=accountId;if(id<=0||photoBusy)return
+  scope.launch{
+   photoBusy=true;photoError=""
+   try{withContext(Dispatchers.IO){photoStore.reset(id)};if(accountId==id){photo=null;customPhoto=false;photoRefresh++}}
+   catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){photoError="Could not reset your photo. Try again."}
+   finally{photoBusy=false}
+  }
+ }
  val tabs=listOf("Home","Repos","Activity","Inbox","Settings")
  val symbols=listOf("⌂","▤","〰","▣","⚙")
  LaunchedEffect(Unit){
@@ -106,7 +158,7 @@ class MainActivity:ComponentActivity(){
    val u=withContext(Dispatchers.IO){a.user()}
    try{withContext(Dispatchers.IO){store.save(token)}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Connected, but encrypted sign-in could not be saved."}
    val r=withContext(Dispatchers.IO){a.repos()}
-   login=u.getString("login");repos=r
+   login=u.getString("login");accountId=u.optLong("id");avatarUrl=u.optString("avatar_url");repos=r
    withContext(Dispatchers.IO){
     val e=runCatching{a.events(u.getString("login"))}.getOrNull()
     val n=runCatching{a.notifications()}.getOrNull()
@@ -116,13 +168,13 @@ class MainActivity:ComponentActivity(){
    }.let { @Suppress("UNCHECKED_CAST") val activity=it[0] as? List<JSONObject>; @Suppress("UNCHECKED_CAST") val notices=it[1] as? List<JSONObject>;events=activity;inbox=notices;issueCount=it[2] as? Int;prCount=it[3] as? Int }
   }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){
    if(e is GitHubHttpException && e.status==401){
-    try{withContext(Dispatchers.IO){store.clear()};applyProtection(true);token="";login="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="GitHub sign-in expired or was revoked. Connect again."}catch(c:kotlinx.coroutines.CancellationException){throw c}catch(c:Exception){error="Sign-in rejected; saved session could not be cleared. Disconnect to retry."}
+    try{withContext(Dispatchers.IO){store.clear()};applyProtection(true);token="";login="";accountId=0;avatarUrl="";photoError="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="GitHub sign-in expired or was revoked. Connect again."}catch(c:kotlinx.coroutines.CancellationException){throw c}catch(c:Exception){error="Sign-in rejected; saved session could not be cleared. Disconnect to retry."}
    }else error=e.message?:"Unable to connect. Retry without entering your token again."
   }finally{busy=false}
  }
  fun disconnect(){if(busy)return;scope.launch{
   busy=true
-  try{withContext(Dispatchers.IO){store.clear()};applyProtection(true);manage=true;codeOpen=false;token="";draft="";login="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="";selected=null;creating=false}
+  try{withContext(Dispatchers.IO){store.clear()};applyProtection(true);manage=true;codeOpen=false;token="";draft="";login="";accountId=0;avatarUrl="";photoError="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="";selected=null;creating=false}
   catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Could not clear saved sign-in. Retry disconnect."}finally{busy=false}
  }}
  fun change(action:(GitHubApi)->Unit){if(!manage||busy)return;val a=GitHubApi(token,true);scope.launch{
@@ -130,7 +182,7 @@ class MainActivity:ComponentActivity(){
   try{
    withContext(Dispatchers.IO){action(a)}
    creating=false;selected=null
-   try{repos=withContext(Dispatchers.IO){a.repos()}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){repos=emptyList();login="";error="GitHub accepted the change, but refreshing failed. Disconnect and reconnect before further changes."}
+   try{repos=withContext(Dispatchers.IO){a.repos()}}catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){repos=emptyList();login="";accountId=0;avatarUrl="";error="GitHub accepted the change, but refreshing failed. Disconnect and reconnect before further changes."}
   }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=(e.message?:"Request failed")+". Verify the current repository state before retrying."}finally{busy=false}
  }}
  fun newRepo(){if(!manage||busy)return;name="";description="";privateRepo=true;creating=true}
@@ -139,7 +191,7 @@ class MainActivity:ComponentActivity(){
   NavigationBar(containerColor=bg){tabs.forEachIndexed{index,t->NavigationBarItem(selected=tab==t,onClick={tab=t},icon={Text(symbols[index],fontSize=21.sp)},label={Text(t,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.primaryContainer,selectedIconColor=MaterialTheme.colorScheme.onPrimaryContainer,selectedTextColor=accent,unselectedIconColor=muted,unselectedTextColor=muted))}}
  },floatingActionButton={if(login.isNotBlank()&&manage&&!busy)FloatingActionButton(onClick={newRepo()},containerColor=accent,contentColor=MaterialTheme.colorScheme.onPrimary,shape=RoundedCornerShape(14.dp)){Text("+",fontSize=28.sp)}}){padding->
   LazyColumn(modifier=Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-   item{Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){Text("GitHub Access",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.size(40.dp).clickable{tab="Settings"}){Box(contentAlignment=Alignment.Center){Text(login.take(1).uppercase().ifEmpty{"G"},color=MaterialTheme.colorScheme.onPrimaryContainer)}}}}
+   item{Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){Text("GitHub Access",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));ProfileAvatar(photo,login,Modifier.size(48.dp).clickable{tab="Settings"}.semantics{contentDescription="Profile settings"})}}
    item{OutlinedTextField(value=query,onValueChange={query=it;if(tab !in listOf("Home","Repos"))tab="Repos"},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search your repositories")},leadingIcon={Text("⌕",fontSize=22.sp)},shape=RoundedCornerShape(12.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surfaceVariant,focusedContainerColor=MaterialTheme.colorScheme.surfaceVariant,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant))}
    if(error.isNotBlank())item{Text(error,color=MaterialTheme.colorScheme.error);if(token.isNotBlank()&&!busy)TextButton(onClick={retry++}){Text("Retry connection")}}
    if(!restored||busy)item{LinearProgressIndicator(modifier=Modifier.fillMaxWidth())}
@@ -156,7 +208,7 @@ class MainActivity:ComponentActivity(){
     "Repos"->{item{Heading("Repositories")};items(filtered,key={it.optLong("id")}){r->RepoRow(r){confirmation="";codeOpen=false;selected=r}}}
     "Activity"->{item{Heading("Recent activity")};if(events==null)item{Text("Activity unavailable or not connected.",color=muted)}else items(events.orEmpty()){e->InfoRow(e.optString("type"),e.optJSONObject("repo")?.optString("name").orEmpty()+" · "+e.optString("created_at"))}}
     "Inbox"->{item{Heading("Notifications")};if(inbox==null)item{Text("Notifications unavailable or not connected.",color=muted)}else items(inbox.orEmpty()){n->InfoRow(n.optJSONObject("subject")?.optString("title").orEmpty(),n.optJSONObject("repository")?.optString("full_name").orEmpty())}}
-    "Settings"->{item{Heading("Settings");Text("Appearance",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(selected=appearance=="light",onClick={changeAppearance("light")},label={Text("Light (default)")});FilterChip(selected=appearance=="dark",onClick={changeAppearance("dark")},label={Text("Dark")})};Text("Saved on this device.",color=muted);Text("Privacy",fontWeight=FontWeight.SemiBold);Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=protectAll,onCheckedChange={value->if(value)applyProtection(true);protectAll=value;saveProtectAll(value)});Spacer(Modifier.width(8.dp));Text("Block screenshots")};Text("Screenshots are allowed on connected screens by default. Token entry is always protected. Screenshots may contain private repository data.",color=muted);Text(if(login.isBlank())"Not connected" else "Connected as "+login,color=muted);if(token.isNotBlank())Button(onClick={disconnect()},enabled=!busy){Text("Disconnect")};Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=manage,onCheckedChange={manage=it},enabled=login.isNotBlank()&&!busy);Spacer(Modifier.width(8.dp));Text("Repository management")};Text(if(manage)"Management enabled. GitHub permissions still apply." else "Read-only mode. Enable management to create or delete repositories.",color=muted);Text("Encrypted device-local sign-in. Disconnect removes the saved session. GitHub token expiry and revocation still apply.",color=muted)}}
+    "Settings"->{item{Heading("Settings");if(accountId>0){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){ProfileAvatar(photo,login,Modifier.size(64.dp));Column(Modifier.weight(1f)){Text(login,fontWeight=FontWeight.SemiBold);Text(if(customPhoto)"Device-only profile photo" else "GitHub profile photo",color=muted,fontSize=12.sp)}};TextButton(enabled=!photoBusy,onClick={pendingPickerAccount=accountId;picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))}){Text("Change profile photo")};TextButton(enabled=!photoBusy,onClick={useGitHubPhoto()}){Text(if(customPhoto)"Use GitHub profile picture" else "Refresh GitHub profile picture")};if(photoError.isNotBlank())Text(photoError,color=MaterialTheme.colorScheme.error);Text("Custom photos stay on this device; your GitHub account picture is not changed.",fontSize=12.sp,color=muted);HorizontalDivider(Modifier.padding(vertical=8.dp))};Text("Appearance",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(selected=appearance=="light",onClick={changeAppearance("light")},label={Text("Light (default)")});FilterChip(selected=appearance=="dark",onClick={changeAppearance("dark")},label={Text("Dark")})};Text("Saved on this device.",color=muted);Text("Privacy",fontWeight=FontWeight.SemiBold);Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=protectAll,onCheckedChange={value->if(value)applyProtection(true);protectAll=value;saveProtectAll(value)});Spacer(Modifier.width(8.dp));Text("Block screenshots")};Text("Screenshots are allowed on connected screens by default. Token entry is always protected. Screenshots may contain private repository data.",color=muted);Text(if(login.isBlank())"Not connected" else "Connected as "+login,color=muted);if(token.isNotBlank())Button(onClick={disconnect()},enabled=!busy){Text("Disconnect")};Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=manage,onCheckedChange={manage=it},enabled=login.isNotBlank()&&!busy);Spacer(Modifier.width(8.dp));Text("Repository management")};Text(if(manage)"Management enabled. GitHub permissions still apply." else "Read-only mode. Enable management to create or delete repositories.",color=muted);Text("Encrypted device-local sign-in. Disconnect removes the saved session. GitHub token expiry and revocation still apply.",color=muted)}}
    }
   }
  }
@@ -196,4 +248,13 @@ class MainActivity:ComponentActivity(){
  if(items==null)Text("Unavailable or insufficient permissions.",color=muted,fontSize=12.sp)
  else if(items.isEmpty())Text("No results returned.",color=muted,fontSize=12.sp)
  else items.forEach{item->Text(format(item),fontSize=13.sp,maxLines=2,overflow=TextOverflow.Ellipsis,modifier=Modifier.padding(vertical=4.dp));HorizontalDivider(color=border)}
+}
+
+@Composable private fun ProfileAvatar(photo:Bitmap?,login:String,modifier:Modifier){
+ Surface(shape=CircleShape,color=MaterialTheme.colorScheme.primaryContainer,modifier=modifier){
+  Box(contentAlignment=Alignment.Center){
+   if(photo!=null)Image(photo.asImageBitmap(),contentDescription=null,modifier=Modifier.fillMaxSize().clip(CircleShape),contentScale=ContentScale.Crop)
+   else Text(login.take(1).uppercase().ifEmpty{"G"},color=MaterialTheme.colorScheme.onPrimaryContainer,fontWeight=FontWeight.SemiBold)
+  }
+ }
 }

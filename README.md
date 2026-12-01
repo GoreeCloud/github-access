@@ -44,3 +44,7 @@ Light is the default on web and Android. Settings offers Dark, with only the app
 ### Android screen capture
 
 Normal connected screens allow screenshots and recording by default, including repository details. Settings > Privacy > Block screenshots restores app-wide protection; the preference is stored only on the device. Credential entry and startup before session restoration remain protected with FLAG_SECURE, including before sign-out or rejected credentials return to sign-in. Screenshots can contain private repository data; use care when sharing. No changes to encrypted session storage or management defaults.
+
+### Android profile photo
+
+The authenticated GitHub account ID and avatar URL identify the header avatar. Only the HTTPS GitHub avatar host and exact account path are allowed; no token or external URL is forwarded, and redirects are refused. The Android system photo picker can replace the displayed photo with a device-only, per-account resized JPEG in private app storage; no broad media permission or upload. Settings offers reset to the GitHub photo, refresh and initials fallback. JPEG/PNG/WebP input capped at 8 MiB, dimensions and pixel count checked before downsampling. No change to GitHub account's actual profile photo.
