@@ -13,6 +13,10 @@ An independent developer-preview GitHub management client for native Android and
 - Create personal repositories, defaulting to private. Administrative deletion requires exact full repository-name confirmation, a fresh matching GitHub repository ID/name and administrative permission. Web archiving also checks identity and permission. These checks reduce stale-target risk but are not atomic with the mutation; concurrent rename or replacement remains possible. A successful mutation followed by a failed refresh clears the stale list and requires reconnection.
 - Android uses Kotlin and native Jetpack Compose, not a WebView; web uses React.
 
+## Product identity
+
+Original first-party icon source: [GoreeCloud/brand-assets](https://github.com/GoreeCloud/brand-assets/tree/6a35775c233629aedd30e8cc34128abec5ac6d25/products/github-access). The pinned SVG is copied byte-for-byte to web/public/favicon.svg; Android adaptive, round and themed monochrome launcher resources derive from its geometry via scripts/verify-brand.mjs. Run node scripts/verify-brand.mjs to check provenance and packaging references; --write regenerates only native vector derivatives from the reviewed source. No GitHub logo is used. Founder visual review and separate artwork-rights decision remain pending. Source license does not grant third-party brand/trademark rights.
+
 ## Development
 
 Web: Node 24, run `cd web && npm ci && npm test && npm run build`. For local development use `npm run dev` on loopback. For a native Android build use JDK 17 or a compatible newer JDK, Gradle 9.5.0, Android SDK platform 37.1, and run `gradle -p android :app:testDebugUnitTest :app:assembleDebug`. A debug APK is not a signed production release.

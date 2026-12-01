@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY index.html ./
 COPY src ./src
+COPY public ./public
 RUN npm test && npm run build
 FROM node:24-bookworm-slim
 WORKDIR /app
