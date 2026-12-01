@@ -1,0 +1,68 @@
+package com.goreecloud.githubaccess
+
+import androidx.compose.material3.*
+import androidx.compose.ui.graphics.Color
+
+// Pinned GoreeCloud/gc-ui 605bfb29ae6c83ecc75896b0abcda330fe193401, Iris semantic roles.
+internal fun normalizedAppearance(value:String?)=if(value=="dark")"dark" else "light"
+internal fun appearanceScheme(mode:String):ColorScheme=if(normalizedAppearance(mode)=="dark") darkColorScheme(
+ primary=Color(0xFFBFB8FF),
+ onPrimary=Color(0xFF272057),
+ primaryContainer=Color(0xFF413974),
+ onPrimaryContainer=Color(0xFFE8E5FF),
+ secondary=Color(0xFFBFB8FF),
+ onSecondary=Color(0xFF272057),
+ secondaryContainer=Color(0xFF413974),
+ onSecondaryContainer=Color(0xFFE8E5FF),
+ tertiary=Color(0xFFBFB8FF),
+ onTertiary=Color(0xFF272057),
+ tertiaryContainer=Color(0xFF413974),
+ onTertiaryContainer=Color(0xFFE8E5FF),
+ background=Color(0xFF0D121D),
+ onBackground=Color(0xFFF2F4FB),
+ surface=Color(0xFF171D2A),
+ onSurface=Color(0xFFF2F4FB),
+ surfaceVariant=Color(0xFF252D3D),
+ onSurfaceVariant=Color(0xFFCED5E5),
+ outline=Color(0xFF9CA8BC),
+ outlineVariant=Color(0xFF505B70),
+ error=Color(0xFFFFB4AB),
+ onError=Color(0xFF4F1410),
+ surfaceContainer=Color(0xFF252D3D),
+ surfaceContainerLow=Color(0xFF171D2A),
+ surfaceContainerHigh=Color(0xFF252D3D),
+ surfaceContainerHighest=Color(0xFF252D3D),
+ surfaceContainerLowest=Color(0xFF171D2A),
+ surfaceBright=Color(0xFF171D2A),
+ surfaceDim=Color(0xFF0D121D)
+) else lightColorScheme(
+ primary=Color(0xFF5146C8),
+ onPrimary=Color(0xFFFFFFFF),
+ primaryContainer=Color(0xFFE8E5FF),
+ onPrimaryContainer=Color(0xFF30266F),
+ secondary=Color(0xFF5146C8),
+ onSecondary=Color(0xFFFFFFFF),
+ secondaryContainer=Color(0xFFE8E5FF),
+ onSecondaryContainer=Color(0xFF30266F),
+ tertiary=Color(0xFF5146C8),
+ onTertiary=Color(0xFFFFFFFF),
+ tertiaryContainer=Color(0xFFE8E5FF),
+ onTertiaryContainer=Color(0xFF30266F),
+ background=Color(0xFFF6F7FB),
+ onBackground=Color(0xFF1B2030),
+ surface=Color(0xFFFFFFFF),
+ onSurface=Color(0xFF1B2030),
+ surfaceVariant=Color(0xFFEEF0F7),
+ onSurfaceVariant=Color(0xFF505B70),
+ outline=Color(0xFF68758C),
+ outlineVariant=Color(0xFFCED3DF),
+ error=Color(0xFFB3261E),
+ onError=Color(0xFFFFFFFF),
+ surfaceContainer=Color(0xFFEEF0F7),
+ surfaceContainerLow=Color(0xFFFFFFFF),
+ surfaceContainerHigh=Color(0xFFEEF0F7),
+ surfaceContainerHighest=Color(0xFFEEF0F7),
+ surfaceContainerLowest=Color(0xFFFFFFFF),
+ surfaceBright=Color(0xFFFFFFFF),
+ surfaceDim=Color(0xFFF6F7FB)
+)
