@@ -1,7 +1,6 @@
 package com.goreecloud.githubaccess
 
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -41,8 +40,9 @@ private val muted:Color @Composable get()=MaterialTheme.colorScheme.onSurfaceVar
 class MainActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){
   super.onCreate(savedInstanceState)
-  window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+  setCaptureProtection(window,true)
   val prefs=getSharedPreferences("appearance",MODE_PRIVATE)
+  val privacy=getSharedPreferences("privacy",MODE_PRIVATE)
   setContent{
    var appearance by remember{mutableStateOf(normalizedAppearance(prefs.getString("mode",null)))}
    SideEffect{
@@ -50,18 +50,20 @@ class MainActivity:ComponentActivity(){
     enableEdgeToEdge(statusBarStyle=bar,navigationBarStyle=bar)
    }
    MaterialTheme(colorScheme=appearanceScheme(appearance)){
-    Dashboard(appearance){mode->appearance=normalizedAppearance(mode);prefs.edit().putString("mode",appearance).apply()}
+    Dashboard(appearance,{mode->appearance=normalizedAppearance(mode);prefs.edit().putString("mode",appearance).apply()},privacy.getBoolean("protect_all_screens",false),{protect->privacy.edit().putBoolean("protect_all_screens",protect).apply()},{protect->setCaptureProtection(window,protect)})
    }
   }
  }
 }
 
-@Composable private fun Dashboard(appearance:String,changeAppearance:(String)->Unit){
+@Composable private fun Dashboard(appearance:String,changeAppearance:(String)->Unit,initialProtectAll:Boolean,saveProtectAll:(Boolean)->Unit,applyProtection:(Boolean)->Unit){
  var tab by remember{mutableStateOf("Home")}
  val context=LocalContext.current
  val store=remember{SessionStore(context)}
  var token by remember{mutableStateOf("")}
  var restored by remember{mutableStateOf(false)}
+ var protectAll by remember{mutableStateOf(initialProtectAll)}
+ SideEffect{applyProtection(captureProtected(restored,token.isNotBlank(),protectAll))}
  var retry by remember{mutableIntStateOf(0)}
  var draft by remember{mutableStateOf("")}
  var query by remember{mutableStateOf("")}
@@ -114,13 +116,13 @@ class MainActivity:ComponentActivity(){
    }.let { @Suppress("UNCHECKED_CAST") val activity=it[0] as? List<JSONObject>; @Suppress("UNCHECKED_CAST") val notices=it[1] as? List<JSONObject>;events=activity;inbox=notices;issueCount=it[2] as? Int;prCount=it[3] as? Int }
   }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){
    if(e is GitHubHttpException && e.status==401){
-    try{withContext(Dispatchers.IO){store.clear()};token="";login="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="GitHub sign-in expired or was revoked. Connect again."}catch(c:kotlinx.coroutines.CancellationException){throw c}catch(c:Exception){error="Sign-in rejected; saved session could not be cleared. Disconnect to retry."}
+    try{withContext(Dispatchers.IO){store.clear()};applyProtection(true);token="";login="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="GitHub sign-in expired or was revoked. Connect again."}catch(c:kotlinx.coroutines.CancellationException){throw c}catch(c:Exception){error="Sign-in rejected; saved session could not be cleared. Disconnect to retry."}
    }else error=e.message?:"Unable to connect. Retry without entering your token again."
   }finally{busy=false}
  }
  fun disconnect(){if(busy)return;scope.launch{
   busy=true
-  try{withContext(Dispatchers.IO){store.clear()};manage=true;codeOpen=false;token="";draft="";login="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="";selected=null;creating=false}
+  try{withContext(Dispatchers.IO){store.clear()};applyProtection(true);manage=true;codeOpen=false;token="";draft="";login="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="";selected=null;creating=false}
   catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error="Could not clear saved sign-in. Retry disconnect."}finally{busy=false}
  }}
  fun change(action:(GitHubApi)->Unit){if(!manage||busy)return;val a=GitHubApi(token,true);scope.launch{
@@ -154,7 +156,7 @@ class MainActivity:ComponentActivity(){
     "Repos"->{item{Heading("Repositories")};items(filtered,key={it.optLong("id")}){r->RepoRow(r){confirmation="";codeOpen=false;selected=r}}}
     "Activity"->{item{Heading("Recent activity")};if(events==null)item{Text("Activity unavailable or not connected.",color=muted)}else items(events.orEmpty()){e->InfoRow(e.optString("type"),e.optJSONObject("repo")?.optString("name").orEmpty()+" · "+e.optString("created_at"))}}
     "Inbox"->{item{Heading("Notifications")};if(inbox==null)item{Text("Notifications unavailable or not connected.",color=muted)}else items(inbox.orEmpty()){n->InfoRow(n.optJSONObject("subject")?.optString("title").orEmpty(),n.optJSONObject("repository")?.optString("full_name").orEmpty())}}
-    "Settings"->{item{Heading("Settings");Text("Appearance",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(selected=appearance=="light",onClick={changeAppearance("light")},label={Text("Light (default)")});FilterChip(selected=appearance=="dark",onClick={changeAppearance("dark")},label={Text("Dark")})};Text("Saved on this device.",color=muted);Text(if(login.isBlank())"Not connected" else "Connected as "+login,color=muted);if(token.isNotBlank())Button(onClick={disconnect()},enabled=!busy){Text("Disconnect")};Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=manage,onCheckedChange={manage=it},enabled=login.isNotBlank()&&!busy);Spacer(Modifier.width(8.dp));Text("Repository management")};Text(if(manage)"Management enabled. GitHub permissions still apply." else "Read-only mode. Enable management to create or delete repositories.",color=muted);Text("Encrypted device-local sign-in. Disconnect removes the saved session. GitHub token expiry and revocation still apply.",color=muted)}}
+    "Settings"->{item{Heading("Settings");Text("Appearance",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(selected=appearance=="light",onClick={changeAppearance("light")},label={Text("Light (default)")});FilterChip(selected=appearance=="dark",onClick={changeAppearance("dark")},label={Text("Dark")})};Text("Saved on this device.",color=muted);Text("Privacy",fontWeight=FontWeight.SemiBold);Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=protectAll,onCheckedChange={value->if(value)applyProtection(true);protectAll=value;saveProtectAll(value)});Spacer(Modifier.width(8.dp));Text("Block screenshots")};Text("Screenshots are allowed on connected screens by default. Token entry is always protected. Screenshots may contain private repository data.",color=muted);Text(if(login.isBlank())"Not connected" else "Connected as "+login,color=muted);if(token.isNotBlank())Button(onClick={disconnect()},enabled=!busy){Text("Disconnect")};Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=manage,onCheckedChange={manage=it},enabled=login.isNotBlank()&&!busy);Spacer(Modifier.width(8.dp));Text("Repository management")};Text(if(manage)"Management enabled. GitHub permissions still apply." else "Read-only mode. Enable management to create or delete repositories.",color=muted);Text("Encrypted device-local sign-in. Disconnect removes the saved session. GitHub token expiry and revocation still apply.",color=muted)}}
    }
   }
  }
