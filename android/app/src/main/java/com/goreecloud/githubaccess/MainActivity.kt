@@ -5,6 +5,8 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,18 +32,31 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-private val bg=Color(0xff10151e)
-private val surface=Color(0xff1c2532)
-private val border=Color(0xff2c3849)
-private val accent=Color(0xffa2c2ff)
-private val muted=Color(0xffaebdce)
-private val fg=Color(0xffedf3fa)
+private val bg:Color @Composable get()=MaterialTheme.colorScheme.background
+private val surface:Color @Composable get()=MaterialTheme.colorScheme.surface
+private val border:Color @Composable get()=MaterialTheme.colorScheme.outlineVariant
+private val accent:Color @Composable get()=MaterialTheme.colorScheme.primary
+private val muted:Color @Composable get()=MaterialTheme.colorScheme.onSurfaceVariant
 
 class MainActivity:ComponentActivity(){
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);enableEdgeToEdge();window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);setContent{MaterialTheme(colorScheme=darkColorScheme(primary=accent,onPrimary=Color(0xff172c4b),background=bg,surface=surface,onSurface=fg)){Dashboard()}}}
+ override fun onCreate(savedInstanceState:Bundle?){
+  super.onCreate(savedInstanceState)
+  window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+  val prefs=getSharedPreferences("appearance",MODE_PRIVATE)
+  setContent{
+   var appearance by remember{mutableStateOf(normalizedAppearance(prefs.getString("mode",null)))}
+   SideEffect{
+    val bar=if(appearance=="dark")SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(AndroidColor.TRANSPARENT,AndroidColor.BLACK)
+    enableEdgeToEdge(statusBarStyle=bar,navigationBarStyle=bar)
+   }
+   MaterialTheme(colorScheme=appearanceScheme(appearance)){
+    Dashboard(appearance){mode->appearance=normalizedAppearance(mode);prefs.edit().putString("mode",appearance).apply()}
+   }
+  }
+ }
 }
 
-@Composable private fun Dashboard(){
+@Composable private fun Dashboard(appearance:String,changeAppearance:(String)->Unit){
  var tab by remember{mutableStateOf("Home")}
  val context=LocalContext.current
  val store=remember{SessionStore(context)}
@@ -119,12 +134,12 @@ class MainActivity:ComponentActivity(){
  fun newRepo(){if(!manage||busy)return;name="";description="";privateRepo=true;creating=true}
  val filtered=repos.filter{it.optString("full_name").contains(query,true)||it.optString("description").contains(query,true)}
  Scaffold(containerColor=bg,bottomBar={
-  NavigationBar(containerColor=bg){tabs.forEachIndexed{index,t->NavigationBarItem(selected=tab==t,onClick={tab=t},icon={Text(symbols[index],fontSize=21.sp)},label={Text(t,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=surface,selectedIconColor=accent,selectedTextColor=accent,unselectedIconColor=muted,unselectedTextColor=muted))}}
- },floatingActionButton={if(login.isNotBlank()&&manage&&!busy)FloatingActionButton(onClick={newRepo()},containerColor=accent,contentColor=Color(0xff172c4b),shape=RoundedCornerShape(14.dp)){Text("+",fontSize=28.sp)}}){padding->
+  NavigationBar(containerColor=bg){tabs.forEachIndexed{index,t->NavigationBarItem(selected=tab==t,onClick={tab=t},icon={Text(symbols[index],fontSize=21.sp)},label={Text(t,fontSize=10.sp)},colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.primaryContainer,selectedIconColor=MaterialTheme.colorScheme.onPrimaryContainer,selectedTextColor=accent,unselectedIconColor=muted,unselectedTextColor=muted))}}
+ },floatingActionButton={if(login.isNotBlank()&&manage&&!busy)FloatingActionButton(onClick={newRepo()},containerColor=accent,contentColor=MaterialTheme.colorScheme.onPrimary,shape=RoundedCornerShape(14.dp)){Text("+",fontSize=28.sp)}}){padding->
   LazyColumn(modifier=Modifier.fillMaxSize().padding(padding).padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-   item{Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){Text("GitHub Access",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Surface(shape=RoundedCornerShape(24.dp),color=Color(0xff283a52),modifier=Modifier.size(40.dp).clickable{tab="Settings"}){Box(contentAlignment=Alignment.Center){Text(login.take(1).uppercase().ifEmpty{"G"},color=accent)}}}}
-   item{OutlinedTextField(value=query,onValueChange={query=it;if(tab !in listOf("Home","Repos"))tab="Repos"},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search your repositories")},leadingIcon={Text("⌕",fontSize=22.sp)},shape=RoundedCornerShape(12.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=Color(0xff202936),focusedContainerColor=Color(0xff202936),unfocusedBorderColor=Color.Transparent))}
-   if(error.isNotBlank())item{Text(error,color=Color(0xffffb9c0));if(token.isNotBlank()&&!busy)TextButton(onClick={retry++}){Text("Retry connection")}}
+   item{Row(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalAlignment=Alignment.CenterVertically){Text("GitHub Access",fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.weight(1f));Surface(shape=RoundedCornerShape(24.dp),color=MaterialTheme.colorScheme.primaryContainer,modifier=Modifier.size(40.dp).clickable{tab="Settings"}){Box(contentAlignment=Alignment.Center){Text(login.take(1).uppercase().ifEmpty{"G"},color=MaterialTheme.colorScheme.onPrimaryContainer)}}}}
+   item{OutlinedTextField(value=query,onValueChange={query=it;if(tab !in listOf("Home","Repos"))tab="Repos"},modifier=Modifier.fillMaxWidth(),singleLine=true,placeholder={Text("Search your repositories")},leadingIcon={Text("⌕",fontSize=22.sp)},shape=RoundedCornerShape(12.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surfaceVariant,focusedContainerColor=MaterialTheme.colorScheme.surfaceVariant,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant))}
+   if(error.isNotBlank())item{Text(error,color=MaterialTheme.colorScheme.error);if(token.isNotBlank()&&!busy)TextButton(onClick={retry++}){Text("Retry connection")}}
    if(!restored||busy)item{LinearProgressIndicator(modifier=Modifier.fillMaxWidth())}
    if(restored&&token.isBlank())item{Column(Modifier.fillMaxWidth().background(surface,RoundedCornerShape(12.dp)).padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text("Connect GitHub",fontWeight=FontWeight.Bold,fontSize=18.sp);Text("Connect once with a scoped GitHub token. Sign-in is encrypted on this device and restored until you disconnect or GitHub rejects it.",color=muted,fontSize=13.sp);OutlinedTextField(draft,{draft=it},label={Text("Personal access token")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth());Button(onClick={token=draft.trim();draft=""},enabled=draft.isNotBlank()){Text("Connect")}}}
    when(tab){
@@ -139,11 +154,11 @@ class MainActivity:ComponentActivity(){
     "Repos"->{item{Heading("Repositories")};items(filtered,key={it.optLong("id")}){r->RepoRow(r){confirmation="";codeOpen=false;selected=r}}}
     "Activity"->{item{Heading("Recent activity")};if(events==null)item{Text("Activity unavailable or not connected.",color=muted)}else items(events.orEmpty()){e->InfoRow(e.optString("type"),e.optJSONObject("repo")?.optString("name").orEmpty()+" · "+e.optString("created_at"))}}
     "Inbox"->{item{Heading("Notifications")};if(inbox==null)item{Text("Notifications unavailable or not connected.",color=muted)}else items(inbox.orEmpty()){n->InfoRow(n.optJSONObject("subject")?.optString("title").orEmpty(),n.optJSONObject("repository")?.optString("full_name").orEmpty())}}
-    "Settings"->{item{Heading("Settings");Text(if(login.isBlank())"Not connected" else "Connected as "+login,color=muted);if(token.isNotBlank())Button(onClick={disconnect()},enabled=!busy){Text("Disconnect")};Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=manage,onCheckedChange={manage=it},enabled=login.isNotBlank()&&!busy);Spacer(Modifier.width(8.dp));Text("Repository management")};Text(if(manage)"Management enabled. GitHub permissions still apply." else "Read-only mode. Enable management to create or delete repositories.",color=muted);Text("Encrypted device-local sign-in. Disconnect removes the saved session. GitHub token expiry and revocation still apply.",color=muted)}}
+    "Settings"->{item{Heading("Settings");Text("Appearance",fontWeight=FontWeight.SemiBold);Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){FilterChip(selected=appearance=="light",onClick={changeAppearance("light")},label={Text("Light (default)")});FilterChip(selected=appearance=="dark",onClick={changeAppearance("dark")},label={Text("Dark")})};Text("Saved on this device.",color=muted);Text(if(login.isBlank())"Not connected" else "Connected as "+login,color=muted);if(token.isNotBlank())Button(onClick={disconnect()},enabled=!busy){Text("Disconnect")};Row(verticalAlignment=Alignment.CenterVertically){Switch(checked=manage,onCheckedChange={manage=it},enabled=login.isNotBlank()&&!busy);Spacer(Modifier.width(8.dp));Text("Repository management")};Text(if(manage)"Management enabled. GitHub permissions still apply." else "Read-only mode. Enable management to create or delete repositories.",color=muted);Text("Encrypted device-local sign-in. Disconnect removes the saved session. GitHub token expiry and revocation still apply.",color=muted)}}
    }
   }
  }
- if(creating)AlertDialog(onDismissRequest={if(!busy)creating=false},title={Text("Create repository")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("Name")},singleLine=true);OutlinedTextField(description,{description=it},label={Text("Description")});Row(verticalAlignment=Alignment.CenterVertically){Checkbox(privateRepo,{privateRepo=it});Text("Private repository")};if(error.isNotBlank())Text(error,color=Color(0xffffb9c0))}},confirmButton={Button(onClick={change{it.create(name,description,privateRepo)}},enabled=!busy&&name.matches(Regex("[A-Za-z0-9_.-]+"))){Text("Create")}},dismissButton={TextButton(onClick={creating=false},enabled=!busy){Text("Cancel")}})
+ if(creating)AlertDialog(onDismissRequest={if(!busy)creating=false},title={Text("Create repository")},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){OutlinedTextField(name,{name=it},label={Text("Name")},singleLine=true);OutlinedTextField(description,{description=it},label={Text("Description")});Row(verticalAlignment=Alignment.CenterVertically){Checkbox(privateRepo,{privateRepo=it});Text("Private repository")};if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)}},confirmButton={Button(onClick={change{it.create(name,description,privateRepo)}},enabled=!busy&&name.matches(Regex("[A-Za-z0-9_.-]+"))){Text("Create")}},dismissButton={TextButton(onClick={creating=false},enabled=!busy){Text("Cancel")}})
  selected?.let{r->val full=r.optString("full_name");val admin=manage&&r.optJSONObject("permissions")?.optBoolean("admin")==true
   if(codeOpen)CodeExplorer(token,r.optString("full_name"),r.optString("default_branch")){codeOpen=false}
   else AlertDialog(onDismissRequest={if(!busy)selected=null},title={Text(full)},text={
@@ -160,19 +175,19 @@ class MainActivity:ComponentActivity(){
      InspectionSection("Workflow runs · latest 10",details?.runs){run->run.optString("name")+" · "+run.optString("status")+" · "+run.optString("conclusion","Pending")}
     }
     if(admin){
-     Text("Danger zone",color=Color(0xffffb9c0))
+     Text("Danger zone",color=MaterialTheme.colorScheme.error)
      Text("Permanent deletion can destroy code and associated records. Archive instead if possible. Identity and permissions are rechecked, but deletion is not atomic.")
      OutlinedTextField(confirmation,{confirmation=it},label={Text("Type "+full)})
-     if(error.isNotBlank())Text(error,color=Color(0xffffb9c0))
+     if(error.isNotBlank())Text(error,color=MaterialTheme.colorScheme.error)
     }
    }
-  },confirmButton={if(admin)TextButton(enabled=!busy&&confirmation==full,onClick={change{it.remove(full,confirmation,r.optLong("id"))}}){Text("Delete permanently",color=Color(0xffffb9c0))}},dismissButton={TextButton(enabled=!busy,onClick={selected=null}){Text("Close")}})
+  },confirmButton={if(admin)TextButton(enabled=!busy&&confirmation==full,onClick={change{it.remove(full,confirmation,r.optLong("id"))}}){Text("Delete permanently",color=MaterialTheme.colorScheme.error)}},dismissButton={TextButton(enabled=!busy,onClick={selected=null}){Text("Close")}})
  }
 }
 @Composable private fun Heading(title:String){Text(title,fontSize=20.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(top=10.dp,bottom=5.dp))}
 @Composable private fun Stat(label:String,value:Int?,modifier:Modifier){Column(modifier.heightIn(min=76.dp).background(surface,RoundedCornerShape(10.dp)).border(1.dp,border,RoundedCornerShape(10.dp)).padding(12.dp)){Text(label,color=muted,fontSize=12.sp);Text(value?.toString()?:"—",fontWeight=FontWeight.Bold,fontSize=26.sp)}}
-@Composable private fun InfoRow(title:String,subtitle:String){Row(Modifier.fillMaxWidth().background(Color(0xff1d2633),RoundedCornerShape(9.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("▤",color=accent,fontSize=20.sp,modifier=Modifier.padding(end=12.dp));Column{Text(title,fontWeight=FontWeight.SemiBold);Text(subtitle,color=muted,fontSize=12.sp)}}}
-@Composable private fun RepoRow(r:JSONObject,open:()->Unit){Row(Modifier.fillMaxWidth().background(Color(0xff1d2633),RoundedCornerShape(9.dp)).clickable(onClick=open).padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("▤",color=accent,fontSize=20.sp,modifier=Modifier.padding(end=12.dp));Column(Modifier.weight(1f)){Text(r.optString("name"),fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis);Text(r.optJSONObject("owner")?.optString("login").orEmpty()+" · "+r.optString("language","Unspecified")+" · "+if(r.optBoolean("private"))"Private" else "Public",color=muted,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)};Text("›",color=muted,fontSize=22.sp)}}
+@Composable private fun InfoRow(title:String,subtitle:String){Row(Modifier.fillMaxWidth().background(surface,RoundedCornerShape(12.dp)).border(1.dp,border,RoundedCornerShape(12.dp)).padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("▤",color=accent,fontSize=20.sp,modifier=Modifier.padding(end=12.dp));Column{Text(title,fontWeight=FontWeight.SemiBold);Text(subtitle,color=muted,fontSize=12.sp)}}}
+@Composable private fun RepoRow(r:JSONObject,open:()->Unit){Row(Modifier.fillMaxWidth().background(surface,RoundedCornerShape(12.dp)).border(1.dp,border,RoundedCornerShape(12.dp)).clickable(onClick=open).padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text("▤",color=accent,fontSize=20.sp,modifier=Modifier.padding(end=12.dp));Column(Modifier.weight(1f)){Text(r.optString("name"),fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis);Text(r.optJSONObject("owner")?.optString("login").orEmpty()+" · "+r.optString("language","Unspecified")+" · "+if(r.optBoolean("private"))"Private" else "Public",color=muted,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)};Text("›",color=muted,fontSize=22.sp)}}
 
 @Composable private fun InspectionSection(label:String,items:List<JSONObject>?,format:(JSONObject)->String){
  Text(label,fontWeight=FontWeight.SemiBold)

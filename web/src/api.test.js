@@ -39,3 +39,9 @@ test('persistent web session uses only same-origin cookie transport',async()=>{
  const api=createApi('server-session',async(u,o)=>{assert.equal(u,'/api/github/user');assert.equal(o.headers.Authorization,undefined);assert.equal(o.headers['X-GC-Client'],'1');assert.equal(o.credentials,'same-origin');return {ok:true,status:200,json:async()=>({login:'fixture'})}});
  assert.equal((await api.request('/user')).login,'fixture');
 });
+
+test('appearance defaults to light and only explicit dark is retained',async()=>{
+ const {normalizeTheme}=await import('./theme.js');
+ for(const value of [undefined,null,'system','invalid','light'])assert.equal(normalizeTheme(value),'light');
+ assert.equal(normalizeTheme('dark'),'dark');
+});

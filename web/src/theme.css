@@ -1,0 +1,3 @@
+/* Consumer role mapping from GoreeCloud/gc-ui 605bfb29ae6c83ecc75896b0abcda330fe193401, Iris accent. */
+:root{color-scheme:light;--canvas:#F6F7FB;--surface:#FFFFFF;--tonal:#EEF0F7;--text:#1B2030;--muted:#505B70;--outline:#68758C;--border:#CED3DF;--accent:#5146C8;--on-accent:#FFFFFF;--accent-container:#E8E5FF;--on-accent-container:#30266F;--error:#B3261E;--on-error:#FFFFFF;--focus:#2346CA;--scrim:rgba(12,18,32,.52);}
+:root[data-theme="dark"]{color-scheme:dark;--canvas:#0D121D;--surface:#171D2A;--tonal:#252D3D;--text:#F2F4FB;--muted:#CED5E5;--outline:#9CA8BC;--border:#505B70;--accent:#BFB8FF;--on-accent:#272057;--accent-container:#413974;--on-accent-container:#E8E5FF;--error:#FFB4AB;--on-error:#4F1410;--focus:#BFCBFF;--scrim:rgba(0,0,0,.64);}
