@@ -86,7 +86,7 @@ async function provider(path,method,token,data,fetcher){
  try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>4*1024*1024)throw Error('Response too large');chunks.push(value)}}finally{await reader.cancel().catch(()=>{})}
  return {status:response.status,data:JSON.parse(Buffer.concat(chunks).toString('utf8'))}
 }
-export function sessionHandler({store,origin,fetcher=fetch}){
+export function sessionHandler({store,origin,allowedLogin,fetcher=fetch}){
  let loginWindow=0,attempts=0;
  const send=(res,status,data,extra={})=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra});res.end(status===204?undefined:JSON.stringify(data))};
  return async(req,res)=>{
@@ -103,6 +103,7 @@ export function sessionHandler({store,origin,fetcher=fetch}){
      const {token}=await body(req);if(typeof token!=='string'||!tokenPattern.test(token)){send(res,400,{error:'Invalid token format'});return true}
      const check=await provider('/user','GET',token,undefined,fetcher);
      if(check.status!==200||!check.data?.login){send(res,check.status===401?401:502,{error:'GitHub did not validate sign-in'});return true}
+     if(allowedLogin&&check.data.login.toLowerCase()!==allowedLogin.toLowerCase()){send(res,403,{error:"Account not authorized for this instance"});return true}
      const newId=await store.create(token);await store.remove(id);
      send(res,200,{connected:true},{'Set-Cookie':cookie(newId,LIFETIME)});return true
     }

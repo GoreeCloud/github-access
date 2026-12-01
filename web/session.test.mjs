@@ -35,7 +35,7 @@ test('HTTP session cookie, CSRF, restart restoration, write checks and logout',a
  };
  let server;
  async function start(){
-  const store=new SessionStore(dir,key);await store.init();const handler=sessionHandler({store,origin:'https://fixture.invalid',fetcher:provider});
+  const store=new SessionStore(dir,key);await store.init();const handler=sessionHandler({store,origin:'https://fixture.invalid',allowedLogin:'fixture',fetcher:provider});
   server=createServer(async(req,res)=>{if(!await handler(req,res)){res.statusCode=404;res.end()}});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   return 'http://127.0.0.1:'+server.address().port;

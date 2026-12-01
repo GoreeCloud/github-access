@@ -2,6 +2,7 @@
 services:
   web:
     environment:
+      GCA_ALLOWED_LOGIN: ${GCA_ALLOWED_LOGIN:?Authorized GitHub login required}
       GCA_ORIGIN: ${GCA_ORIGIN:?Exact HTTPS origin required}
       GCA_SESSION_KEY: ${GCA_SESSION_KEY:?Random base64 32-byte key required}
       GCA_SESSION_DIR: /sessions
