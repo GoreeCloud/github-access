@@ -52,6 +52,22 @@ internal sealed interface BrowseResult{
  data class Directory(val entries:List<FileEntry>):BrowseResult
  data class File(val text:String):BrowseResult
 }
+internal const val REPOSITORY_SEARCH_LIMIT=100
+internal data class RepositorySearchResult(val items:List<JSONObject>,val total:Int,val incomplete:Boolean)
+internal fun repositorySearchPath(login:String,raw:String):String{
+ require(login.matches(Regex("[A-Za-z0-9-]{1,39}"))){"Invalid account"}
+ val trimmed=raw.trim()
+ val term=if(trimmed.startsWith("$login/",ignoreCase=true))trimmed.substringAfter('/') else trimmed
+ require(term.length in 1..100 && term.matches(Regex("[\\p{L}\\p{N} ._-]+")) && term.any{it.isLetterOrDigit()}){"Enter a repository name or description (letters, numbers, spaces, dots, hyphens or underscores)."}
+ val query="user:$login in:name,description fork:true "+'"'+term+'"'
+ return "/search/repositories?q="+encodeSegment(query)+"&per_page="+REPOSITORY_SEARCH_LIMIT
+}
+internal fun repositorySearchError(status:Int)=when(status){
+ 401->"GitHub rejected your sign-in. Refresh or reconnect your account."
+ 403,429->"GitHub denied this search or limited its rate. Check permissions or try again later."
+ 422->"GitHub could not accept this search. Check the query and repository permissions."
+ else->"GitHub search failed. Check your connection and try again."
+}
 internal class GitHubHttpException(val status:Int):Exception("GitHub request failed ("+status+"). Check permissions and rate limits.")
 internal class GitHubApi(private val token:String,private val allowWrites:Boolean=false) {
  private fun request(path:String, method:String="GET", body:JSONObject?=null):String {
@@ -80,6 +96,21 @@ internal class GitHubApi(private val token:String,private val allowWrites:Boolea
    if(arr.length()<100)return result
   }
   error("Repository list exceeds preview pagination limit")
+ }
+ fun searchRepositories(login:String,query:String):RepositorySearchResult{
+  val response=JSONObject(request(repositorySearchPath(login,query)))
+  val total=response.getInt("total_count"); check(total>=0)
+  val entries=response.getJSONArray("items")
+  check(entries.length()<=REPOSITORY_SEARCH_LIMIT)
+  val results=List(entries.length()){i->
+   val repo=entries.getJSONObject(i)
+   val owner=repo.getJSONObject("owner").getString("login")
+   val fullName=repo.getString("full_name")
+   check(owner.equals(login,true)&&fullName.substringBefore('/').equals(login,true)&&repo.getLong("id")>0){"Search scope mismatch"}
+   repoPath(fullName)
+   repo
+  }.distinctBy{it.getLong("id")}
+  return RepositorySearchResult(results,total,response.getBoolean("incomplete_results")||total>results.size)
  }
  private fun list(path:String):List<JSONObject>{val a=JSONArray(request(path));return List(a.length()){a.getJSONObject(it)}}
  fun events(login:String):List<JSONObject>{require(login.matches(Regex("[A-Za-z0-9-]+")));return list("/users/"+login+"/events?per_page=30")}

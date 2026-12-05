@@ -4,7 +4,7 @@ An independent developer-preview GitHub management client for native Android and
 
 ## Current capabilities
 
-- Read the authenticated user and accessible public/private repositories with pagination; search names/descriptions locally.
+- Read the authenticated user and accessible public/private repositories with pagination; web searches names/descriptions locally; Android queries GitHub’s authenticated repository search API.
 - Recent account events and notifications where token permissions allow them.
 - Read-only repository details: default branch, stars/forks, first 20 branches, latest 10 commits and latest 10 Actions runs. Sections report unavailable permissions independently.
 - Read-only default-branch file explorer pinned to a commit SHA, folder navigation and plain-text line-numbered preview (128 KiB, first 5,000 lines; no raw URL, submodule traversal, edits or script execution).
@@ -56,3 +56,15 @@ Android 0.1.8-dev redesigns all five main destinations with compact fixed header
 ### Workflow overview and repository workspace
 
 Android 0.1.9-dev adds a seven-day workflow count across at most 30 owned repositories, four requests at a time, with explicit partial coverage and provider result cap. Requires Actions read access. No failure is counted as zero. Repository details now use a full-height workspace with Overview, Branches, Commits and Actions tabs; file browsing and explicit deletion confirmation retained. API responses are bounded to 4 MiB.
+
+### Android online repository search
+
+Android 0.1.10-dev queries the authenticated GitHub repository Search API from Home and Repositories, scoped to the signed-in owner (including forks and private repositories visible to the token). A 650 ms debounce limits requests; keyboard Search and the search icon allow an explicit refresh. Results replace the dashboard while searching, with loading, error, retry, empty and incomplete-result states and compact native repository rows. Search returns at most the first 100 GitHub-ranked matches; refine broad queries. Provider indexing, rate limits and token permissions apply. The unfiltered repository browser still shows the loaded authorized inventory with its existing sort and visibility controls. Queries are sent only to GitHub, are not persisted, and stale responses are discarded when the query or session changes. No token, permission or management-policy change.
+
+### Android compact workspace
+
+0.1.11-dev replaces repeated repository cards with shared content-first rows across Home, Repositories and online search, compacts the dashboard metrics and profile summary, flattens Activity and Settings, moves repository creation into the header, and displays the installed package version in Settings. Existing Iris tokens, navigation and account controls are retained. No search API or authorization behavior changes.
+
+### Android Inbox compatibility
+
+0.1.12-dev explains GitHub notifications API credential restrictions and offers a user-initiated browser link to the fixed official notifications page. No app credential is forwarded. Repository activity remains a separately labeled destination, not a substitute notification feed. GitHub account permissions are unchanged. Pull request comments in Activity are distinguished from issue comments when the event payload supplies the pull request marker. See https://docs.github.com/en/rest/activity/notifications.
