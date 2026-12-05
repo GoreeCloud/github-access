@@ -56,3 +56,7 @@ Android 0.1.8-dev redesigns all five main destinations with compact fixed header
 ### Workflow overview and repository workspace
 
 Android 0.1.9-dev adds a seven-day workflow count across at most 30 owned repositories, four requests at a time, with explicit partial coverage and provider result cap. Requires Actions read access. No failure is counted as zero. Repository details now use a full-height workspace with Overview, Branches, Commits and Actions tabs; file browsing and explicit deletion confirmation retained. API responses are bounded to 4 MiB.
+
+### Android repository search
+
+Android 0.1.10-dev shows live, uncapped matches on Home immediately below the search field, with a result count, an explicit empty state, clear controls and the keyboard Search action. The Repositories destination retains visibility filtering and sorting. Matching is case-insensitive against the full repository name and description, ignoring outer whitespace. Searches stay in device memory, clear on disconnect or rejected credentials and do not send additional GitHub queries; only the already loaded, authorized repository inventory is searchable.

@@ -46,6 +46,10 @@ internal fun eventTitle(type:String,action:String=""):String=when(type){
 internal fun dateLabel(raw:String,zone:ZoneId=ZoneId.systemDefault(),locale:Locale=Locale.getDefault()):String=runCatching{
  DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM,FormatStyle.SHORT).withLocale(locale).withZone(zone).format(Instant.parse(raw))
 }.getOrDefault("Time unavailable")
+internal fun repositorySearchMatches(fullName:String,description:String?,query:String):Boolean{
+ val term=query.trim()
+ return term.isEmpty()||fullName.contains(term,ignoreCase=true)||description.orEmpty().contains(term,ignoreCase=true)
+}
 internal fun visibilityMatches(filter:String,privateRepo:Boolean,archived:Boolean)=when(filter){
  "Public"->!privateRepo&&!archived
  "Private"->privateRepo&&!archived
