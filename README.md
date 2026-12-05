@@ -4,7 +4,7 @@ An independent developer-preview GitHub management client for native Android and
 
 ## Current capabilities
 
-- Read the authenticated user and accessible public/private repositories with pagination; search names/descriptions locally.
+- Read the authenticated user and accessible public/private repositories with pagination; web searches names/descriptions locally; Android queries GitHub’s authenticated repository search API.
 - Recent account events and notifications where token permissions allow them.
 - Read-only repository details: default branch, stars/forks, first 20 branches, latest 10 commits and latest 10 Actions runs. Sections report unavailable permissions independently.
 - Read-only default-branch file explorer pinned to a commit SHA, folder navigation and plain-text line-numbered preview (128 KiB, first 5,000 lines; no raw URL, submodule traversal, edits or script execution).
@@ -57,6 +57,6 @@ Android 0.1.8-dev redesigns all five main destinations with compact fixed header
 
 Android 0.1.9-dev adds a seven-day workflow count across at most 30 owned repositories, four requests at a time, with explicit partial coverage and provider result cap. Requires Actions read access. No failure is counted as zero. Repository details now use a full-height workspace with Overview, Branches, Commits and Actions tabs; file browsing and explicit deletion confirmation retained. API responses are bounded to 4 MiB.
 
-### Android repository search
+### Android online repository search
 
-Android 0.1.10-dev shows live, uncapped matches on Home immediately below the search field, with a result count, an explicit empty state, clear controls and the keyboard Search action. The Repositories destination retains visibility filtering and sorting. Matching is case-insensitive against the full repository name and description, ignoring outer whitespace. Searches stay in device memory, clear on disconnect or rejected credentials and do not send additional GitHub queries; only the already loaded, authorized repository inventory is searchable.
+Android 0.1.10-dev queries the authenticated GitHub repository Search API from Home and Repositories, scoped to the signed-in owner (including forks and private repositories visible to the token). A 650 ms debounce limits requests; keyboard Search and the search icon allow an explicit refresh. Results replace the dashboard while searching, with loading, error, retry, empty and incomplete-result states and compact native repository rows. Search returns at most the first 100 GitHub-ranked matches; refine broad queries. Provider indexing, rate limits and token permissions apply. The unfiltered repository browser still shows the loaded authorized inventory with its existing sort and visibility controls. Queries are sent only to GitHub, are not persisted, and stale responses are discarded when the query or session changes. No token, permission or management-policy change.

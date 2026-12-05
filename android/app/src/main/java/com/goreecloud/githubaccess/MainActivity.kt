@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -87,6 +88,7 @@ class MainActivity:ComponentActivity(){
  var retry by remember{mutableIntStateOf(0)}
  var draft by remember{mutableStateOf("")}
  var query by remember{mutableStateOf("")}
+ var searchRetry by remember{mutableIntStateOf(0)}
  var visibility by rememberSaveable{mutableStateOf("All")}
  var alphabetical by rememberSaveable{mutableStateOf(false)}
  var inboxStatus by remember{mutableStateOf("Not loaded")}
@@ -211,10 +213,23 @@ class MainActivity:ComponentActivity(){
   }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){error=(e.message?:"Request failed")+". Verify the current repository state before retrying."}finally{busy=false}
  }}
  fun newRepo(){if(!manage||busy)return;name="";description="";privateRepo=true;creating=true}
- val searchActive=query.isNotBlank()
- val matched=repos.filter{repositorySearchMatches(it.optString("full_name"),it.optString("description").takeUnless{it.isNullOrBlank()||it=="null"},query)}
+ val searchTerm=query.trim()
+ val searchActive=login.isNotBlank()&&tab in listOf("Home","Repos")&&searchTerm.isNotEmpty()
+ var searchResult by remember(token,login,searchTerm,searchRetry,searchActive){mutableStateOf<RepositorySearchResult?>(null)}
+ var searchError by remember(token,login,searchTerm,searchRetry,searchActive){mutableStateOf<String?>(null)}
+ LaunchedEffect(token,login,searchTerm,searchRetry,searchActive){
+  if(!searchActive||token.isBlank())return@LaunchedEffect
+  try{
+   repositorySearchPath(login,searchTerm)
+   delay(650)
+   searchResult=withContext(Dispatchers.IO){GitHubApi(token).searchRepositories(login,searchTerm)}
+  }catch(e:kotlinx.coroutines.CancellationException){throw e}
+  catch(e:GitHubHttpException){searchError=repositorySearchError(e.status)}
+  catch(e:IllegalArgumentException){searchError="Enter a repository name or description. Use letters, numbers, spaces, dots, hyphens or underscores."}
+  catch(e:Exception){searchError="GitHub search is unavailable. Check your connection and try again."}
+ }
  val showCreate=showRepositoryCreate(tab,login.isNotBlank(),manage,busy)&&!searchActive
- val filtered=matched.filter{visibilityMatches(visibility,it.optBoolean("private"),it.optBoolean("archived"))}.let{if(alphabetical)it.sortedBy{r->r.optString("name").lowercase()}else it}
+ val filtered=repos.filter{visibilityMatches(visibility,it.optBoolean("private"),it.optBoolean("archived"))}.let{if(alphabetical)it.sortedBy{r->r.optString("name").lowercase()}else it}
  fun openRepo(r:JSONObject){confirmation="";deleting=false;codeOpen=false;selected=r}
  val listState=rememberLazyListState()
  LaunchedEffect(tab,searchActive){listState.scrollToItem(0)}
@@ -247,16 +262,35 @@ class MainActivity:ComponentActivity(){
     Button(onClick={token=draft.trim();draft=""},enabled=draft.isNotBlank(),modifier=Modifier.fillMaxWidth()){Text("Connect")}
    }}
    if(login.isNotBlank()&&tab in listOf("Home","Repos"))item(key="repository-search"){
-    OutlinedTextField(value=query,onValueChange={query=it},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search repositories")},placeholder={Text("Name or description")},keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={focusManager.clearFocus()}),leadingIcon={Glyph(R.drawable.gc_search)},trailingIcon={if(query.isNotBlank())IconButton(onClick={query=""}){Glyph(R.drawable.gc_close,"Clear search")}},shape=RoundedCornerShape(18.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=surface,focusedContainerColor=surface,unfocusedBorderColor=border))
+    Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+     OutlinedTextField(value=query,onValueChange={query=it.take(100)},modifier=Modifier.fillMaxWidth(),singleLine=true,label={Text("Search GitHub")},placeholder={Text("Repository name or description")},keyboardOptions=KeyboardOptions(imeAction=ImeAction.Search),keyboardActions=KeyboardActions(onSearch={focusManager.clearFocus();if(searchActive)searchRetry++}),leadingIcon={IconButton(onClick={focusManager.clearFocus();if(searchActive)searchRetry++},enabled=searchActive){Glyph(R.drawable.gc_search,"Search GitHub")}},trailingIcon={if(query.isNotBlank())IconButton(onClick={query=""}){Glyph(R.drawable.gc_close,"Clear search")}},shape=RoundedCornerShape(24.dp),colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=surface,focusedContainerColor=surface,unfocusedBorderColor=border))
+     Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+      Glyph(R.drawable.gc_lock,modifier=Modifier.size(16.dp),tint=muted)
+      Text("Online · Your GitHub repositories",style=MaterialTheme.typography.labelMedium,color=muted)
+     }
+    }
    }
-   when(tab){
+   if(searchActive){
+    val result=searchResult
+    val failure=searchError
+    item(key="search-heading"){
+     Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
+      SectionTitle("Search results","Clear"){query="";focusManager.clearFocus()}
+      when{
+       failure!=null->Text("Search unavailable",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodyMedium)
+       result==null->{LinearProgressIndicator(Modifier.fillMaxWidth());Text("Searching GitHub…",style=MaterialTheme.typography.bodyMedium,color=muted)}
+       else->Text(if(result.incomplete)"Showing ${result.items.size} of ${result.total} reported matches · results may be incomplete" else "${result.items.size} matching repositories",style=MaterialTheme.typography.bodyMedium,color=muted)
+      }
+     }
+    }
+    if(failure!=null)item{StatusPanel(R.drawable.gc_alert,"Could not search GitHub",failure,"Retry"){searchRetry++}}
+    else if(result!=null){
+     if(result.items.isEmpty())item{StatusPanel(R.drawable.gc_search,if(result.incomplete)"No complete result yet" else "No matching repositories","Try another name or description. GitHub permissions determine which repositories are visible.","Clear search"){query=""}}
+     else items(result.items,key={it.optLong("id")}){r->RepositorySearchRow(r){focusManager.clearFocus();openRepo(r)}}
+     if(result.incomplete)item{Text("Refine your search to see more specific matches. GitHub indexing and access restrictions apply.",color=muted,style=MaterialTheme.typography.bodySmall)}
+    }
+   }else when(tab){
     "Home"->{
-     if(login.isNotBlank()&&searchActive){
-      item{SectionTitle("Search results","Clear"){query="";focusManager.clearFocus()}}
-      item{Text("${matched.size} matching repositories · accessible repositories only",style=MaterialTheme.typography.bodyMedium,color=muted)}
-      items(matched,key={it.optLong("id")}){r->RepositoryCard(r){openRepo(r)}}
-      if(matched.isEmpty())item{StatusPanel(R.drawable.gc_search,"No matching repositories","Try a different repository name or description.","Clear search"){query=""}}
-     }else{
      if(login.isNotBlank())item{Panel(tonal=true){
       Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
        ProfileAvatar(photo,login,Modifier.size(48.dp))
@@ -268,9 +302,8 @@ class MainActivity:ComponentActivity(){
      item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("Pull requests",prCount,R.drawable.gc_share,Modifier.weight(1f));Metric("Workflow runs · 7 days",workflow?.total,R.drawable.gc_sync,Modifier.weight(1f))}}
      item{Text("Issue and pull request totals cover owned repositories. "+if(workflowLoading)"Checking workflow runs…" else workflow?.coverage().orEmpty(),style=MaterialTheme.typography.bodySmall,color=muted)}
      item{SectionTitle("Recent repositories","View all"){tab="Repos"}}
-     items(matched.take(5),key={it.optLong("id")}){r->RepositoryCard(r){openRepo(r)}}
-     if(login.isNotBlank()&&matched.isEmpty())item{StatusPanel(R.drawable.gc_folder,"No repositories available","Refresh or check your GitHub repository permissions.")}
-     }
+     items(repos.take(5),key={it.optLong("id")}){r->RepositoryCard(r){openRepo(r)}}
+     if(login.isNotBlank()&&repos.isEmpty())item{StatusPanel(R.drawable.gc_folder,"No repositories available","Refresh or check your GitHub repository permissions.")}
     }
     "Repos"->{
      item{Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text("${filtered.size} repositories",style=MaterialTheme.typography.titleMedium,modifier=Modifier.weight(1f));TextButton(onClick={alphabetical=!alphabetical}){Glyph(R.drawable.gc_list,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text(if(alphabetical)"Name" else "Updated")}}}
