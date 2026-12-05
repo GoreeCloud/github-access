@@ -85,43 +85,40 @@ internal fun visibilityMatches(filter:String,privateRepo:Boolean,archived:Boolea
  if(onClick!=null)Surface(onClick=onClick,modifier=modifier,shape=shape,color=bg,contentColor=if(highlight)c.onPrimaryContainer else c.onSurface,border=BorderStroke(1.dp,c.outlineVariant)){body()}
  else Surface(modifier=modifier,shape=shape,color=bg,contentColor=if(highlight)c.onPrimaryContainer else c.onSurface,border=BorderStroke(1.dp,c.outlineVariant)){body()}
 }
+@Composable internal fun SettingsSection(content:@Composable ColumnScope.()->Unit){
+ Column(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+ HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+}
+@Composable internal fun CompactMetric(label:String,value:Int?,icon:Int,modifier:Modifier,onClick:(()->Unit)?=null){
+ val c=MaterialTheme.colorScheme
+ val content:@Composable ()->Unit={Column(Modifier.padding(vertical=10.dp,horizontal=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+  Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
+   Glyph(icon,tint=c.primary,modifier=Modifier.size(18.dp))
+   Text(value?.let{java.text.NumberFormat.getIntegerInstance().format(it)}?:"—",style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.SemiBold)
+  }
+  Text(label,style=MaterialTheme.typography.labelMedium,color=c.onSurfaceVariant)
+ }}
+ if(onClick!=null)Surface(onClick=onClick,modifier=modifier,shape=RoundedCornerShape(16.dp),color=c.primaryContainer,content=content)
+ else Surface(modifier=modifier,shape=RoundedCornerShape(16.dp),color=c.background,content=content)
+}
 @Composable internal fun RepositorySearchRow(repo:JSONObject,open:()->Unit){
  val c=MaterialTheme.colorScheme
  val description=repo.optString("description","").takeUnless{it=="null"}.orEmpty()
- Surface(onClick=open,modifier=Modifier.fillMaxWidth(),color=c.surface,shape=RoundedCornerShape(14.dp)){
+ val language=repo.optString("language","").takeUnless{it.isBlank()||it=="null"}.orEmpty()
+ val visibility=(if(repo.optBoolean("private"))"Private" else "Public")+(if(repo.optBoolean("archived"))" · Archived" else "")
+ Surface(onClick=open,modifier=Modifier.fillMaxWidth(),color=c.background,shape=RoundedCornerShape(14.dp)){
   Column{
-   Row(Modifier.fillMaxWidth().heightIn(min=64.dp).padding(horizontal=10.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-    GlyphTile(if(repo.optBoolean("private"))R.drawable.gc_lock else R.drawable.gc_folder,selected=true)
+   Row(Modifier.fillMaxWidth().heightIn(min=64.dp).padding(horizontal=4.dp,vertical=8.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+    GlyphTile(if(repo.optBoolean("private"))R.drawable.gc_lock else R.drawable.gc_folder)
     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
      Text(repo.optString("name"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
-     Text(repo.optJSONObject("owner")?.optString("login").orEmpty()+" · "+(if(repo.optBoolean("private"))"Private" else "Public")+(if(repo.optBoolean("archived"))" · Archived" else ""),style=MaterialTheme.typography.labelMedium,color=c.onSurfaceVariant)
+     Text(listOf(repo.optJSONObject("owner")?.optString("login").orEmpty(),visibility,language).filter{it.isNotBlank()}.joinToString(" · "),style=MaterialTheme.typography.labelMedium,color=c.onSurfaceVariant)
      if(description.isNotBlank())Text(description,style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
+     if(repo.has("open_issues_count")&&!repo.isNull("open_issues_count"))Text("Open items "+repo.optInt("open_issues_count"),style=MaterialTheme.typography.labelSmall,color=c.onSurfaceVariant)
     }
-    Glyph(R.drawable.gc_chevron_right,modifier=Modifier.size(20.dp))
+    Glyph(R.drawable.gc_chevron_right,modifier=Modifier.padding(top=8.dp).size(20.dp))
    }
    HorizontalDivider(color=c.outlineVariant)
-  }
- }
-}
-@Composable internal fun RepositoryCard(repo:JSONObject,open:()->Unit){
- val c=MaterialTheme.colorScheme
- Surface(onClick=open,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(18.dp),color=c.surface,border=BorderStroke(1.dp,c.outlineVariant)){
-  Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-   Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-    GlyphTile(if(repo.optBoolean("private"))R.drawable.gc_lock else R.drawable.gc_folder)
-    Column(Modifier.weight(1f)){
-     Text(repo.optString("name"),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,maxLines=1,overflow=TextOverflow.Ellipsis)
-     Text(repo.optJSONObject("owner")?.optString("login").orEmpty(),style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant)
-    }
-    Glyph(R.drawable.gc_chevron_right,modifier=Modifier.size(20.dp))
-   }
-   val desc=repo.optString("description","").takeUnless{it=="null"}.orEmpty()
-   if(desc.isNotBlank())Text(desc,style=MaterialTheme.typography.bodySmall,color=c.onSurfaceVariant,maxLines=2,overflow=TextOverflow.Ellipsis)
-   Row(horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){
-    Surface(shape=RoundedCornerShape(8.dp),color=c.surfaceVariant){Text(if(repo.optBoolean("archived"))"Archived" else if(repo.optBoolean("private"))"Private" else "Public",Modifier.padding(horizontal=8.dp,vertical=4.dp),style=MaterialTheme.typography.labelSmall,color=c.onSurfaceVariant)}
-    Text(repo.optString("language","").takeUnless{it=="null"||it.isBlank()}?:"Unspecified",style=MaterialTheme.typography.labelMedium,color=c.onSurfaceVariant,modifier=Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis)
-    Text("Open items "+repo.optInt("open_issues_count"),style=MaterialTheme.typography.labelSmall,color=c.onSurfaceVariant)
-   }
   }
  }
 }
@@ -132,7 +129,7 @@ internal fun visibilityMatches(filter:String,privateRepo:Boolean,archived:Boolea
  val repo=event.optJSONObject("repo")?.optString("name").orEmpty()
  val detail=payload?.optJSONObject("pull_request")?.optString("title")?:payload?.optJSONObject("issue")?.optString("title")?:payload?.optString("ref","")?.removePrefix("refs/heads/").orEmpty()
  val icon=when(type){"PushEvent"->R.drawable.gc_sync;"PullRequestEvent","PullRequestReviewEvent"->R.drawable.gc_share;"IssuesEvent","IssueCommentEvent"->R.drawable.gc_info;"CreateEvent"->R.drawable.gc_plus;else->R.drawable.gc_clock}
- val content:@Composable ()->Unit={Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+ val content:@Composable ()->Unit={Row(Modifier.fillMaxWidth().padding(horizontal=4.dp,vertical=8.dp),verticalAlignment=Alignment.Top,horizontalArrangement=Arrangement.spacedBy(12.dp)){
   GlyphTile(icon)
   Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
    Text(title,style=MaterialTheme.typography.titleSmall,fontWeight=FontWeight.SemiBold)
@@ -142,8 +139,9 @@ internal fun visibilityMatches(filter:String,privateRepo:Boolean,archived:Boolea
   }
   if(open!=null)Glyph(R.drawable.gc_chevron_right,modifier=Modifier.size(20.dp))
  }}
- if(open==null)Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surface,content=content)
- else Surface(onClick=open,shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surface,content=content)
+ if(open==null)Surface(shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.background,content=content)
+ else Surface(onClick=open,shape=RoundedCornerShape(14.dp),color=MaterialTheme.colorScheme.background,content=content)
+ HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
 }
 @Composable internal fun StatusPanel(icon:Int,title:String,description:String,action:String?=null,onAction:()->Unit={}){
  Panel(tonal=true){
@@ -164,7 +162,7 @@ internal fun visibilityMatches(filter:String,privateRepo:Boolean,archived:Boolea
  }
 }
 @Composable internal fun FloatingTabs(selected:String,onSelect:(String)->Unit){
- NavigationBar(modifier=Modifier.navigationBarsPadding().padding(horizontal=12.dp,vertical=8.dp).heightIn(min=64.dp).clip(RoundedCornerShape(26.dp)),containerColor=MaterialTheme.colorScheme.surface,tonalElevation=3.dp,windowInsets=WindowInsets(0,0,0,0)){
+ NavigationBar(modifier=Modifier.navigationBarsPadding().padding(horizontal=12.dp,vertical=4.dp).heightIn(min=64.dp).clip(RoundedCornerShape(26.dp)),containerColor=MaterialTheme.colorScheme.surface,tonalElevation=3.dp,windowInsets=WindowInsets(0,0,0,0)){
   destinations.forEachIndexed{index,t->
    NavigationBarItem(selected=selected==t,onClick={if(selected!=t)onSelect(t)},icon={Glyph(destinationIcons[index],tint=if(selected==t)MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)},label={Text(t,style=MaterialTheme.typography.labelSmall,maxLines=1)},colors=NavigationBarItemDefaults.colors(indicatorColor=MaterialTheme.colorScheme.primaryContainer,selectedTextColor=MaterialTheme.colorScheme.primary,unselectedTextColor=MaterialTheme.colorScheme.onSurfaceVariant))
   }

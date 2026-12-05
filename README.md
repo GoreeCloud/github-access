@@ -60,3 +60,7 @@ Android 0.1.9-dev adds a seven-day workflow count across at most 30 owned reposi
 ### Android online repository search
 
 Android 0.1.10-dev queries the authenticated GitHub repository Search API from Home and Repositories, scoped to the signed-in owner (including forks and private repositories visible to the token). A 650 ms debounce limits requests; keyboard Search and the search icon allow an explicit refresh. Results replace the dashboard while searching, with loading, error, retry, empty and incomplete-result states and compact native repository rows. Search returns at most the first 100 GitHub-ranked matches; refine broad queries. Provider indexing, rate limits and token permissions apply. The unfiltered repository browser still shows the loaded authorized inventory with its existing sort and visibility controls. Queries are sent only to GitHub, are not persisted, and stale responses are discarded when the query or session changes. No token, permission or management-policy change.
+
+### Android compact workspace
+
+0.1.11-dev replaces repeated repository cards with shared content-first rows across Home, Repositories and online search, compacts the dashboard metrics and profile summary, flattens Activity and Settings, moves repository creation into the header, and displays the installed package version in Settings. Existing Iris tokens, navigation and account controls are retained. No search API or authorization behavior changes.

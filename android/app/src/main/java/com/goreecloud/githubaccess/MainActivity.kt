@@ -79,6 +79,7 @@ class MainActivity:ComponentActivity(){
 @Composable private fun Dashboard(appearance:String,changeAppearance:(String)->Unit,initialProtectAll:Boolean,saveProtectAll:(Boolean)->Unit,applyProtection:(Boolean)->Unit){
  var tab by rememberSaveable{mutableStateOf("Home")}
  val context=LocalContext.current
+ val versionName=remember(context){runCatching{context.packageManager.getPackageInfo(context.packageName,0).versionName}.getOrNull().orEmpty()}
  val focusManager=LocalFocusManager.current
  val store=remember{SessionStore(context)}
  var token by remember{mutableStateOf("")}
@@ -239,19 +240,17 @@ class MainActivity:ComponentActivity(){
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=16.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
      Column(Modifier.weight(1f)){
       Text("GoreeCloud / GitHub Access",style=MaterialTheme.typography.labelMedium,color=muted)
-      Text(when(tab){"Home"->"Home";"Repos"->"Repositories";"Inbox"->"Inbox";else->tab},style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
+      Text(if(searchActive)"Search" else when(tab){"Home"->"Home";"Repos"->"Repositories";"Inbox"->"Inbox";else->tab},style=MaterialTheme.typography.headlineSmall,fontWeight=FontWeight.Bold)
      }
-     if(token.isNotBlank())IconButton(onClick={retry++},enabled=!busy){Glyph(R.drawable.gc_sync,"Refresh")}
+     if(showCreate)IconButton(onClick={newRepo()}){Glyph(R.drawable.gc_plus,"New repository",tint=accent)}
+     if(token.isNotBlank())IconButton(onClick={if(searchActive)searchRetry++ else retry++},enabled=searchActive||!busy){Glyph(R.drawable.gc_sync,"Refresh")}
      ProfileAvatar(photo,login,Modifier.size(44.dp).clickable{tab="Settings"}.semantics{contentDescription="Profile settings"})
     }
    }
   },
-  bottomBar={FloatingTabs(tab){tab=it}},
-  floatingActionButton={
-   if(showCreate)ExtendedFloatingActionButton(onClick={newRepo()},icon={Glyph(R.drawable.gc_plus,tint=MaterialTheme.colorScheme.onPrimary)},text={Text("New repo")},containerColor=accent,contentColor=MaterialTheme.colorScheme.onPrimary)
-  }
+  bottomBar={FloatingTabs(tab){focusManager.clearFocus();tab=it}}
  ){padding->
-  LazyColumn(state=listState,modifier=Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(start=16.dp,end=16.dp,top=8.dp,bottom=if(showCreate)88.dp else 20.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+  LazyColumn(state=listState,modifier=Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(start=16.dp,end=16.dp,top=8.dp,bottom=20.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
    if(error.isNotBlank())item{StatusPanel(R.drawable.gc_alert,"Connection notice",error,if(token.isNotBlank()&&!busy)"Retry" else null){retry++}}
    if(!restored||busy)item{LinearProgressIndicator(modifier=Modifier.fillMaxWidth())}
    if(restored&&token.isBlank())item{Panel{
@@ -275,7 +274,7 @@ class MainActivity:ComponentActivity(){
     val failure=searchError
     item(key="search-heading"){
      Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-      SectionTitle("Search results","Clear"){query="";focusManager.clearFocus()}
+      Text("Results",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
       when{
        failure!=null->Text("Search unavailable",color=MaterialTheme.colorScheme.error,style=MaterialTheme.typography.bodyMedium)
        result==null->{LinearProgressIndicator(Modifier.fillMaxWidth());Text("Searching GitHub…",style=MaterialTheme.typography.bodyMedium,color=muted)}
@@ -291,18 +290,26 @@ class MainActivity:ComponentActivity(){
     }
    }else when(tab){
     "Home"->{
-     if(login.isNotBlank())item{Panel(tonal=true){
-      Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-       ProfileAvatar(photo,login,Modifier.size(48.dp))
-       Column(Modifier.weight(1f)){Text(login,style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold);Text(if(manage)"Repository management enabled" else "Read-only mode",style=MaterialTheme.typography.bodySmall,color=muted)}
-      }
+     if(login.isNotBlank())item{Row(Modifier.fillMaxWidth().padding(vertical=4.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+       Glyph(R.drawable.gc_user,modifier=Modifier.size(20.dp),tint=accent)
+       Column(Modifier.weight(1f)){Text(login,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold);Text(if(manage)"Repository management enabled" else "Read-only mode",style=MaterialTheme.typography.labelMedium,color=muted)}
      }}
      item{SectionTitle("Workspace overview")}
-     item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("Repositories",if(login.isBlank())null else repos.size,R.drawable.gc_folder,Modifier.weight(1f),highlight=true,onClick={tab="Repos"});Metric("Open issues",issueCount,R.drawable.gc_info,Modifier.weight(1f))}}
-     item{Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){Metric("Pull requests",prCount,R.drawable.gc_share,Modifier.weight(1f));Metric("Workflow runs · 7 days",workflow?.total,R.drawable.gc_sync,Modifier.weight(1f))}}
+     item{Column(Modifier.fillMaxWidth()){
+      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+       CompactMetric("Repositories",if(login.isBlank())null else repos.size,R.drawable.gc_folder,Modifier.weight(1f),onClick={tab="Repos"})
+       CompactMetric("Open issues",issueCount,R.drawable.gc_info,Modifier.weight(1f))
+      }
+      HorizontalDivider(color=border)
+      Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+       CompactMetric("Pull requests",prCount,R.drawable.gc_share,Modifier.weight(1f))
+       CompactMetric("Workflow runs · 7d",workflow?.total,R.drawable.gc_sync,Modifier.weight(1f))
+      }
+      HorizontalDivider(color=border)
+     }}
      item{Text("Issue and pull request totals cover owned repositories. "+if(workflowLoading)"Checking workflow runs…" else workflow?.coverage().orEmpty(),style=MaterialTheme.typography.bodySmall,color=muted)}
      item{SectionTitle("Recent repositories","View all"){tab="Repos"}}
-     items(repos.take(5),key={it.optLong("id")}){r->RepositoryCard(r){openRepo(r)}}
+     items(repos.take(5),key={it.optLong("id")}){r->RepositorySearchRow(r){openRepo(r)}}
      if(login.isNotBlank()&&repos.isEmpty())item{StatusPanel(R.drawable.gc_folder,"No repositories available","Refresh or check your GitHub repository permissions.")}
     }
     "Repos"->{
@@ -310,7 +317,7 @@ class MainActivity:ComponentActivity(){
      item{Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){
       listOf("All","Public","Private","Archived").forEach{f->FilterChip(selected=visibility==f,onClick={visibility=f},label={Text(f)})}
      }}
-     items(filtered,key={it.optLong("id")}){r->RepositoryCard(r){openRepo(r)}}
+     items(filtered,key={it.optLong("id")}){r->RepositorySearchRow(r){openRepo(r)}}
      if(login.isNotBlank()&&filtered.isEmpty())item{StatusPanel(R.drawable.gc_search,"No repositories match","Change the filter or search.", "Clear filters"){visibility="All";query=""}}
     }
     "Activity"->{
@@ -331,16 +338,16 @@ class MainActivity:ComponentActivity(){
      else items(notifications){n->Panel{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){GlyphTile(R.drawable.gc_bell,selected=n.optBoolean("unread"));Column(Modifier.weight(1f)){Text(n.optJSONObject("subject")?.optString("title").orEmpty(),style=MaterialTheme.typography.titleMedium);Text(n.optJSONObject("repository")?.optString("full_name").orEmpty(),style=MaterialTheme.typography.bodySmall,color=muted);Text(if(n.optBoolean("unread"))"Unread" else "Read",style=MaterialTheme.typography.labelSmall,color=muted)}}}}
     }
     "Settings"->{
-     item{Panel{
+     item{SettingsSection{
       Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){ProfileAvatar(photo,login,Modifier.size(64.dp));Column(Modifier.weight(1f)){Text(login.ifBlank{"Not connected"},style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold);Text(if(customPhoto)"Local profile photo" else "GitHub account",style=MaterialTheme.typography.bodySmall,color=muted)}}
       if(accountId>0){
-       OutlinedButton(enabled=!photoBusy,onClick={pendingPickerAccount=accountId;picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},modifier=Modifier.fillMaxWidth()){Glyph(R.drawable.gc_edit,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Change profile photo")}
+       OutlinedButton(enabled=!photoBusy,onClick={pendingPickerAccount=accountId;picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))},modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp)){Glyph(R.drawable.gc_edit,modifier=Modifier.size(18.dp));Spacer(Modifier.width(8.dp));Text("Change profile photo")}
        TextButton(enabled=!photoBusy,onClick={useGitHubPhoto()}){Text(if(customPhoto)"Use GitHub picture" else "Refresh GitHub picture")}
        if(photoError.isNotBlank())Text(photoError,color=MaterialTheme.colorScheme.error)
        Text("Custom pictures stay on this device.",style=MaterialTheme.typography.bodySmall,color=muted)
       }
      }}
-     item{SectionTitle("Appearance");Panel{
+     item{SectionTitle("Appearance");SettingsSection{
       Text("Theme",style=MaterialTheme.typography.titleMedium)
       Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
        FilterChip(selected=appearance=="light",onClick={changeAppearance("light")},label={Text("Light")},leadingIcon={Glyph(R.drawable.gc_sun,modifier=Modifier.size(18.dp))})
@@ -348,16 +355,16 @@ class MainActivity:ComponentActivity(){
       }
       Text("Light is the default. Your choice is saved.",style=MaterialTheme.typography.bodySmall,color=muted)
      }}
-     item{SectionTitle("Privacy & security");Panel{
+     item{SectionTitle("Privacy & security");SettingsSection{
       SettingSwitch(R.drawable.gc_shield,"Block screenshots","Protect connected screens. Token entry is always protected.",protectAll){value->if(value)applyProtection(true);protectAll=value;saveProtectAll(value)}
       HorizontalDivider(color=border)
       Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){Glyph(R.drawable.gc_lock);Column{Text("Encrypted sign-in",style=MaterialTheme.typography.titleSmall);Text("Your token stays encrypted on this device.",style=MaterialTheme.typography.bodySmall,color=muted)}}
      }}
-     item{SectionTitle("Repository access");Panel{
+     item{SectionTitle("Repository access");SettingsSection{
       SettingSwitch(R.drawable.gc_folder,"Repository management",if(manage)"Enabled. GitHub permissions still apply." else "Read-only mode.",manage,login.isNotBlank()&&!busy){manage=it}
      }}
-     item{SectionTitle("Account");Panel{
-      Text("GitHub Access · 0.1.9-dev",style=MaterialTheme.typography.bodySmall,color=muted)
+     item{SectionTitle("Account");SettingsSection{
+      Text("GitHub Access · "+versionName.ifBlank{"Version unavailable"},style=MaterialTheme.typography.bodySmall,color=muted)
       if(token.isNotBlank())OutlinedButton(enabled=!busy,onClick={disconnect()},modifier=Modifier.fillMaxWidth()){Text("Disconnect")}
      }}
     }
