@@ -31,6 +31,18 @@ class NativeUiTest {
   assertTrue(repositorySearchError(429).contains("rate"))
   assertTrue(repositorySearchError(422).contains("permissions"))
  }
+ @Test fun notificationFailureClassification(){
+  assertEquals("Permission unavailable",notificationAccessStatus(403))
+  assertEquals("Permission unavailable",notificationAccessStatus(404))
+  assertEquals("Authentication required",notificationAccessStatus(401))
+  assertEquals("Rate limited",notificationAccessStatus(429))
+  assertEquals("Could not load",notificationAccessStatus(null))
+  assertEquals("Could not load",notificationAccessStatus(500))
+ }
+ @Test fun pullRequestCommentsHaveAccurateLabels(){
+  assertEquals("Commented on a pull request",eventTitle("IssueCommentEvent","created",true))
+  assertEquals("Commented on an issue",eventTitle("IssueCommentEvent","created",false))
+ }
  @Test fun filters(){
   assertTrue(visibilityMatches("Public",false,false));assertFalse(visibilityMatches("Public",true,false));assertFalse(visibilityMatches("Private",true,true));assertTrue(visibilityMatches("Archived",true,true));assertTrue(visibilityMatches("All",true,true))
  }

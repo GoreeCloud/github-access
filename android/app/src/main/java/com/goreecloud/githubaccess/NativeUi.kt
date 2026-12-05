@@ -29,11 +29,17 @@ import java.util.Locale
 internal val destinations=listOf("Home","Repos","Activity","Inbox","Settings")
 internal val destinationIcons=listOf(R.drawable.gc_home,R.drawable.gc_folder,R.drawable.gc_clock,R.drawable.gc_bell,R.drawable.gc_settings)
 internal fun showRepositoryCreate(tab:String,connected:Boolean,manage:Boolean,busy:Boolean)=tab in listOf("Home","Repos")&&connected&&manage&&!busy
-internal fun eventTitle(type:String,action:String=""):String=when(type){
+internal fun notificationAccessStatus(status:Int?):String=when(status){
+ 403,404->"Permission unavailable"
+ 401->"Authentication required"
+ 429->"Rate limited"
+ else->"Could not load"
+}
+internal fun eventTitle(type:String,action:String="",pullRequestComment:Boolean=false):String=when(type){
  "PushEvent"->"Pushed commits"
  "PullRequestEvent"->when(action){"opened"->"Opened pull request";"closed"->"Closed pull request";"reopened"->"Reopened pull request";else->"Pull request updated"}
  "IssuesEvent"->when(action){"opened"->"Opened issue";"closed"->"Closed issue";"reopened"->"Reopened issue";else->"Issue updated"}
- "IssueCommentEvent"->"Commented on an issue"
+ "IssueCommentEvent"->if(pullRequestComment)"Commented on a pull request" else "Commented on an issue"
  "PullRequestReviewEvent"->"Reviewed pull request"
  "PullRequestReviewCommentEvent"->"Commented on pull request"
  "CreateEvent"->"Created branch, tag or repository"
@@ -125,7 +131,7 @@ internal fun visibilityMatches(filter:String,privateRepo:Boolean,archived:Boolea
 @Composable internal fun EventCard(event:JSONObject,open:(()->Unit)?=null){
  val type=event.optString("type")
  val payload=event.optJSONObject("payload")
- val title=eventTitle(type,payload?.optString("action").orEmpty())
+ val title=eventTitle(type,payload?.optString("action").orEmpty(),payload?.optJSONObject("issue")?.optJSONObject("pull_request")!=null)
  val repo=event.optJSONObject("repo")?.optString("name").orEmpty()
  val detail=payload?.optJSONObject("pull_request")?.optString("title")?:payload?.optJSONObject("issue")?.optString("title")?:payload?.optString("ref","")?.removePrefix("refs/heads/").orEmpty()
  val icon=when(type){"PushEvent"->R.drawable.gc_sync;"PullRequestEvent","PullRequestReviewEvent"->R.drawable.gc_share;"IssuesEvent","IssueCommentEvent"->R.drawable.gc_info;"CreateEvent"->R.drawable.gc_plus;else->R.drawable.gc_clock}

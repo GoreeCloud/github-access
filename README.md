@@ -64,3 +64,7 @@ Android 0.1.10-dev queries the authenticated GitHub repository Search API from H
 ### Android compact workspace
 
 0.1.11-dev replaces repeated repository cards with shared content-first rows across Home, Repositories and online search, compacts the dashboard metrics and profile summary, flattens Activity and Settings, moves repository creation into the header, and displays the installed package version in Settings. Existing Iris tokens, navigation and account controls are retained. No search API or authorization behavior changes.
+
+### Android Inbox compatibility
+
+0.1.12-dev explains GitHub notifications API credential restrictions and offers a user-initiated browser link to the fixed official notifications page. No app credential is forwarded. Repository activity remains a separately labeled destination, not a substitute notification feed. GitHub account permissions are unchanged. Pull request comments in Activity are distinguished from issue comments when the event payload supplies the pull request marker. See https://docs.github.com/en/rest/activity/notifications.

@@ -1,6 +1,8 @@
 package com.goreecloud.githubaccess
 
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
 import java.time.Instant
 import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -93,6 +95,7 @@ class MainActivity:ComponentActivity(){
  var visibility by rememberSaveable{mutableStateOf("All")}
  var alphabetical by rememberSaveable{mutableStateOf(false)}
  var inboxStatus by remember{mutableStateOf("Not loaded")}
+ var inboxBrowserError by remember{mutableStateOf(false)}
  var login by remember{mutableStateOf("")}
  var accountId by remember{mutableLongStateOf(0)}
  var avatarUrl by remember{mutableStateOf("")}
@@ -182,7 +185,7 @@ class MainActivity:ComponentActivity(){
     val i=runCatching{a.count(u.getString("login"),"issue")}.getOrNull()
     val p=runCatching{a.count(u.getString("login"),"pr")}.getOrNull()
     listOf(e,n,i,p)
-   }.let { @Suppress("UNCHECKED_CAST") val activity=it[0] as? List<JSONObject>; @Suppress("UNCHECKED_CAST") val notices=it[1] as Result<List<JSONObject>>;events=activity;inbox=notices.getOrNull();inboxStatus=if(notices.isSuccess)"Ready" else when((notices.exceptionOrNull() as? GitHubHttpException)?.status){403,404->"Permission unavailable";401->"Authentication required";else->"Could not load"};issueCount=it[2] as? Int;prCount=it[3] as? Int }
+   }.let { @Suppress("UNCHECKED_CAST") val activity=it[0] as? List<JSONObject>; @Suppress("UNCHECKED_CAST") val notices=it[1] as Result<List<JSONObject>>;events=activity;inbox=notices.getOrNull();inboxStatus=if(notices.isSuccess)"Ready" else notificationAccessStatus((notices.exceptionOrNull() as? GitHubHttpException)?.status);issueCount=it[2] as? Int;prCount=it[3] as? Int }
   }catch(e:kotlinx.coroutines.CancellationException){throw e}catch(e:Exception){
    if(e is GitHubHttpException && e.status==401){
     try{withContext(Dispatchers.IO){store.clear()};applyProtection(true);token="";query="";login="";accountId=0;avatarUrl="";photoError="";repos=emptyList();events=null;inbox=null;issueCount=null;prCount=null;error="GitHub sign-in expired or was revoked. Connect again."}catch(c:kotlinx.coroutines.CancellationException){throw c}catch(c:Exception){error="Sign-in rejected; saved session could not be cleared. Disconnect to retry."}
@@ -333,7 +336,39 @@ class MainActivity:ComponentActivity(){
     "Inbox"->{
      item{Text("GitHub notifications",style=MaterialTheme.typography.bodyMedium,color=muted)}
      val notifications=inbox
-     if(notifications==null)item{StatusPanel(R.drawable.gc_bell,if(busy)"Loading inbox" else if(inboxStatus=="Permission unavailable")"Notification access unavailable" else if(login.isBlank())"Connect your account" else "Could not load inbox",if(inboxStatus=="Permission unavailable")"Your GitHub credential may not support the notifications API. Repository access is unaffected." else "No notifications could be retrieved. Refresh to try again.",if(token.isNotBlank()&&!busy)"Retry" else null){retry++}}
+     if(notifications==null)item{
+      Column(Modifier.fillMaxWidth().padding(vertical=12.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){
+       GlyphTile(R.drawable.gc_bell)
+       Text(when{
+        busy->"Loading inbox"
+        login.isBlank()->"Connect your account"
+        inboxStatus=="Permission unavailable"->"GitHub Inbox unavailable"
+        inboxStatus=="Authentication required"->"Notification authentication required"
+        inboxStatus=="Rate limited"->"GitHub rate limit reached"
+        else->"Could not load inbox"
+       },style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.SemiBold)
+       Text(when(inboxStatus){
+        "Permission unavailable"->"GitHub's notifications API requires a compatible classic personal access token. Fine-grained tokens are not supported. Your repository access is unchanged."
+        "Authentication required"->"GitHub rejected this notification request. Your repository connection may still work."
+        "Rate limited"->"GitHub is limiting requests. Try again later."
+        else->if(busy)"Retrieving notifications from GitHub." else "No notifications could be retrieved."
+       },style=MaterialTheme.typography.bodyMedium,color=muted)
+       if(login.isNotBlank()&&!busy){
+        Button(onClick={
+         inboxBrowserError=false
+         try{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/notifications")).addCategory(Intent.CATEGORY_BROWSABLE))}
+         catch(e:android.content.ActivityNotFoundException){inboxBrowserError=true}
+         catch(e:SecurityException){inboxBrowserError=true}
+        },modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp)){Text("Open GitHub notifications")}
+        Text("Opens your browser. No app token is shared.",style=MaterialTheme.typography.bodySmall,color=muted)
+        if(inboxBrowserError)Text("No compatible browser could be opened.",color=MaterialTheme.colorScheme.error)
+        OutlinedButton(onClick={retry++},shape=RoundedCornerShape(24.dp)){Text("Retry connection")}
+        HorizontalDivider(color=border)
+        TextButton(onClick={tab="Activity"}){Text("View repository activity instead")}
+        Text("Activity is separate from your notification inbox.",style=MaterialTheme.typography.bodySmall,color=muted)
+       }
+      }
+     }
      else if(notifications.isEmpty())item{StatusPanel(R.drawable.gc_check,"You're all caught up","No notifications were returned by GitHub.")}
      else items(notifications){n->Panel{Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){GlyphTile(R.drawable.gc_bell,selected=n.optBoolean("unread"));Column(Modifier.weight(1f)){Text(n.optJSONObject("subject")?.optString("title").orEmpty(),style=MaterialTheme.typography.titleMedium);Text(n.optJSONObject("repository")?.optString("full_name").orEmpty(),style=MaterialTheme.typography.bodySmall,color=muted);Text(if(n.optBoolean("unread"))"Unread" else "Read",style=MaterialTheme.typography.labelSmall,color=muted)}}}}
     }
