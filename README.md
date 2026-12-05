@@ -35,7 +35,7 @@ The included container is for a separately qualified HTTPS reverse proxy. Persis
 
 GitHub App/OAuth sign-in, real-account persistent sign-in acceptance, organization creation, workflow controls, code editing, issues/PR management, Android archiving, real-account mutation acceptance, production deployment and signed release remain pending. Activity/notification previews show bounded recent results. Dashboard counts are scoped to the account's owned repositories and may be incomplete due to GitHub search visibility. Full GoreeCloud UI/Mesh/Identity/GoreeShield/Wardveil integration requires qualification; this is an original implementation of the founder-approved visual direction, not a claim of MIPS compliance.
 
-Source license: AGPL-3.0; see LICENSE. React, Vite, AndroidX, Kotlin, Gradle and their dependencies remain independently licensed third-party components. GitHub names and marks belong to their respective owners. No third-party GitHub UI code or brand artwork is bundled.
+Source license: [AGPL-3.0](LICENSE). React, Vite, AndroidX, Kotlin, Gradle and their dependencies remain independently licensed third-party components. GitHub names and marks belong to their respective owners. No third-party GitHub UI code or brand artwork is bundled.
 
 ### Appearance
 
