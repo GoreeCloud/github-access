@@ -6,3 +6,22 @@
 .browse-button{display:block;margin:14px 0}.file-path{overflow-wrap:anywhere;flex:1;font-size:12px;color:var(--muted)}.code-preview{overflow:auto;max-height:50vh;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px;font:12px/1.65 ui-monospace,monospace;white-space:pre}.code-line{display:block}.line-no{display:inline-block;min-width:3em;color:var(--muted);user-select:none}.code-explorer .repo{justify-content:space-between}.code-explorer .repo span{overflow-wrap:anywhere;text-align:left}
 
 input::placeholder{color:var(--muted);opacity:1}select{color:var(--text);background:var(--surface);border:1px solid var(--outline);border-radius:12px;padding:10px;min-height:44px}select:focus-visible{outline:2px solid var(--focus);outline-offset:3px}.appearance{display:grid;gap:8px;margin-bottom:16px}.repo:hover{border-color:var(--outline)}.primary,.fab{min-height:44px}.brand{border-bottom:1px solid var(--border)}.stat{border-radius:12px}.avatar{width:44px;height:44px}.search{min-height:44px}.bottom button{min-height:44px}
+
+/* Purposeful workspace density: keep primary content visible without reducing touch targets. */
+main{padding-top:14px}
+.workspace-header{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px 12px;margin-bottom:12px;align-items:center}
+.workspace-header h1{min-width:0;overflow-wrap:anywhere}
+.workspace-header .search{grid-column:1/-1;grid-row:2;min-width:0}
+.workspace-header .avatar{grid-column:2;grid-row:1;justify-self:end}
+.workspace-header .search input{min-height:44px}
+main>h2{margin:16px 0 8px}
+.sectionhead{flex-wrap:wrap;margin:16px 0 8px}
+.sectionhead h2{margin:0;min-width:0;overflow-wrap:anywhere}
+.sectionhead .link{min-height:44px}
+.rows>.repo{margin-bottom:0;min-height:44px}
+@media(min-width:850px){
+ main{min-width:0;padding-top:20px}
+ .workspace-header{grid-template-columns:minmax(0,1fr) minmax(0,22rem) 44px}
+ .workspace-header .search{grid-column:2;grid-row:1}
+ .workspace-header .avatar{grid-column:3;grid-row:1}
+}
