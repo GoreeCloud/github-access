@@ -1,10 +1,13 @@
 # GoreeCloud GitHub Access
 
+**Internal document revision:** rev.1 (first controlled baseline)  
+**Last edited:** 2026-12-09T08:33:10-06:00
+
 An independent developer-preview GitHub management client for native Android and a self-hosted browser application. The approved dashboard uses navy surfaces, rounded repository cards, blue accents, search, overview metrics, five navigation sections and a repository creation action. It is not an official GitHub product.
 
 ## Current capabilities
 
-- Read the authenticated user and accessible public/private repositories with pagination; search names/descriptions locally.
+- Read the authenticated user and accessible public/private repositories with pagination; web searches names/descriptions locally; Android queries GitHub’s authenticated repository search API.
 - Recent account events and notifications where token permissions allow them.
 - Read-only repository details: default branch, stars/forks, first 20 branches, latest 10 commits and latest 10 Actions runs. Sections report unavailable permissions independently.
 - Read-only default-branch file explorer pinned to a commit SHA, folder navigation and plain-text line-numbered preview (128 KiB, first 5,000 lines; no raw URL, submodule traversal, edits or script execution).
@@ -28,6 +31,8 @@ Android saves a GitHub-validated scoped token using AES-256-GCM with a non-expor
 Web persistent sign-in requires the session service configured with an exact HTTPS origin, owner-only session storage and a random 32-byte encryption key. Tokens are validated by GitHub and encrypted server-side; browser receives only an opaque Secure HttpOnly SameSite=Strict cookie (rolling 365-day inactivity lifetime, subject to browser limits). No browser local/session storage for tokens. The backend has an allowlisted GitHub proxy, bounded requests, exact origin/custom-header checks, session deletion and provider permission/identity checks for repository mutations. Owner login allowlisted; single process only; in-flight requests may complete after logout. GitHub token expiry/revocation always applies. The app's read-only toggle is a client safety control, not a separate provider authorization grant. Use a least-privilege token; no analytics or credential logging. No real token belongs in source, tests, logs or APKs.
 
 ## Deployment
+
+Independent deployments must supply their own host, HTTPS origin, authorized GitHub login, storage and freshly generated session key. The example environment leaves all three session settings empty; the session-enabled Compose override rejects unset or empty values. Source access does not grant access to another operator's server or credentials.
 
 The included container is for a separately qualified HTTPS reverse proxy. Persistent web sessions require the additional compose.sessions.yaml override, a private session-data directory writable by container UID 1000 (mode 0700), and an owner-only .env with GCA_ORIGIN, GCA_ALLOWED_LOGIN (authorized owner login) and GCA_SESSION_KEY. Use a securely generated 32-byte base64 key, preserve it securely, and never commit it. Run docker compose -f compose.yaml -f compose.sessions.yaml config --quiet before building; do not print expanded configuration. Base Compose alone serves the static UI but intentionally disables web sign-in. For the base container: run `docker compose up --build -d` on an authorized host after verifying images, ports, domain and access policy. Default host binding is loopback only on port 8780. Do not expose plain HTTP or an unreviewed public instance. This is deployment configuration, not evidence of a live deployment.
 
@@ -62,3 +67,15 @@ Android 0.1.8-dev redesigns all five main destinations with compact fixed header
 ### Workflow overview and repository workspace
 
 Android 0.1.9-dev adds a seven-day workflow count across at most 30 owned repositories, four requests at a time, with explicit partial coverage and provider result cap. Requires Actions read access. No failure is counted as zero. Repository details now use a full-height workspace with Overview, Branches, Commits and Actions tabs; file browsing and explicit deletion confirmation retained. API responses are bounded to 4 MiB.
+
+### Android online repository search
+
+Android 0.1.10-dev queries the authenticated GitHub repository Search API from Home and Repositories, scoped to the signed-in owner (including forks and private repositories visible to the token). A 650 ms debounce limits requests; keyboard Search and the search icon allow an explicit refresh. Results replace the dashboard while searching, with loading, error, retry, empty and incomplete-result states and compact native repository rows. Search returns at most the first 100 GitHub-ranked matches; refine broad queries. Provider indexing, rate limits and token permissions apply. The unfiltered repository browser still shows the loaded authorized inventory with its existing sort and visibility controls. Queries are sent only to GitHub, are not persisted, and stale responses are discarded when the query or session changes. No token, permission or management-policy change.
+
+### Android compact workspace
+
+0.1.11-dev replaces repeated repository cards with shared content-first rows across Home, Repositories and online search, compacts the dashboard metrics and profile summary, flattens Activity and Settings, moves repository creation into the header, and displays the installed package version in Settings. Existing Iris tokens, navigation and account controls are retained. No search API or authorization behavior changes.
+
+### Android Inbox compatibility
+
+0.1.12-dev explains GitHub notifications API credential restrictions and offers a user-initiated browser link to the fixed official notifications page. No app credential is forwarded. Repository activity remains a separately labeled destination, not a substitute notification feed. GitHub account permissions are unchanged. Pull request comments in Activity are distinguished from issue comments when the event payload supplies the pull request marker. See https://docs.github.com/en/rest/activity/notifications.
