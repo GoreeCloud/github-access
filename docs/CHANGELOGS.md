@@ -1,7 +1,7 @@
 # GitHub Access — Changelog
 
-**Internal document revision:** rev.1  
-**Last edited:** 2026-12-24T07:14:53-06:00
+**Internal document revision:** rev.2  
+**Last edited:** 2026-12-24T07:41:47-06:00
 
 Developer preview. There is no signed or Stable release.
 
@@ -9,7 +9,9 @@ Developer preview. There is no signed or Stable release.
 
 - Web: a saved session that the server cannot read, for example after `GCA_SESSION_KEY` changes, now returns the person to sign-in. Before this fix the page said that sign-in was not configured and kept Connect disabled until the cookie was cleared.
 - Web: dialogs work from the keyboard. Focus moves in, Tab stays inside, Escape closes, and focus returns to the control that opened the dialog.
-- Documentation: added the six required records in this folder.
+- Documentation: added the six required records in this folder ([#16](https://github.com/GoreeCloud/github-access/pull/16)).
+- Android 0.1.12-dev: online repository search, flat lists instead of cards, creation in the header, and a clear explanation when the GitHub inbox does not accept the token ([#14](https://github.com/GoreeCloud/github-access/pull/14)).
+- Example settings no longer name an owner's address or account ([#15](https://github.com/GoreeCloud/github-access/pull/15)).
 
 ## 2026-12-05
 
