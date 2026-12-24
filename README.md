@@ -31,6 +31,12 @@ Web persistent sign-in requires the session service configured with an exact HTT
 
 The included container is for a separately qualified HTTPS reverse proxy. Persistent web sessions require the additional compose.sessions.yaml override, a private session-data directory writable by container UID 1000 (mode 0700), and an owner-only .env with GCA_ORIGIN, GCA_ALLOWED_LOGIN (authorized owner login) and GCA_SESSION_KEY. Use a securely generated 32-byte base64 key, preserve it securely, and never commit it. Run docker compose -f compose.yaml -f compose.sessions.yaml config --quiet before building; do not print expanded configuration. Base Compose alone serves the static UI but intentionally disables web sign-in. For the base container: run `docker compose up --build -d` on an authorized host after verifying images, ports, domain and access policy. Default host binding is loopback only on port 8780. Do not expose plain HTTP or an unreviewed public instance. This is deployment configuration, not evidence of a live deployment.
 
+## Project records
+
+[Changelog](docs/CHANGELOGS.md) · [Implemented features](docs/IMPLEMENTED%20FEATURES.md) · [Planned features](docs/PLANNED%20FEATURES.md) · [Roadmap](docs/ROADMAP.md) · [Competitive objectives](docs/COMPETITIVE-OBJECTIVES.md) · [Integrations](docs/INTEGRATIONS.md)
+
+If the server cannot read a saved web session, for example because `GCA_SESSION_KEY` changed, the app asks for sign-in again and the server logs one line without session details. Restoring the previous key restores sessions that have not been replaced.
+
 ## Limitations and acceptance
 
 GitHub App/OAuth sign-in, real-account persistent sign-in acceptance, organization creation, workflow controls, code editing, issues/PR management, Android archiving, real-account mutation acceptance, production deployment and signed release remain pending. Activity/notification previews show bounded recent results. Dashboard counts are scoped to the account's owned repositories and may be incomplete due to GitHub search visibility. Full GoreeCloud UI/Mesh/Identity/GoreeShield/Wardveil integration requires qualification; this is an original implementation of the founder-approved visual direction, not a claim of MIPS compliance.

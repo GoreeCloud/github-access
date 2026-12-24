@@ -1,0 +1,25 @@
+# GitHub Access — Changelog
+
+**Internal document revision:** rev.1  
+**Last edited:** 2026-12-24T07:14:53-06:00
+
+Developer preview. There is no signed or Stable release.
+
+## Unreleased
+
+- Web: a saved session that the server cannot read, for example after `GCA_SESSION_KEY` changes, now returns the person to sign-in. Before this fix the page said that sign-in was not configured and kept Connect disabled until the cookie was cleared.
+- Web: dialogs work from the keyboard. Focus moves in, Tab stays inside, Escape closes, and focus returns to the control that opened the dialog.
+- Documentation: added the six required records in this folder.
+
+## 2026-12-05
+
+- Linked the root license from the README ([#13](https://github.com/GoreeCloud/github-access/pull/13)).
+
+## 2026-12-01
+
+- Android 0.1.9-dev: seven-day workflow count and a tabbed repository workspace ([#11](https://github.com/GoreeCloud/github-access/pull/11)).
+- Android 0.1.8-dev: native interface refresh ([#10](https://github.com/GoreeCloud/github-access/pull/10)).
+- Android: account picture with a device-only replacement ([#9](https://github.com/GoreeCloud/github-access/pull/9)); screenshot control ([#8](https://github.com/GoreeCloud/github-access/pull/8)).
+- Web and Android: Light by default ([#7](https://github.com/GoreeCloud/github-access/pull/7)).
+- Web: sign-in limited to one authorized account ([#6](https://github.com/GoreeCloud/github-access/pull/6)); encrypted server-side sessions ([#5](https://github.com/GoreeCloud/github-access/pull/5)).
+- First-party icon ([#4](https://github.com/GoreeCloud/github-access/pull/4)); commit-pinned file browser ([#3](https://github.com/GoreeCloud/github-access/pull/3)); repository details and safer administration ([#2](https://github.com/GoreeCloud/github-access/pull/2)); first web and Android dashboard ([#1](https://github.com/GoreeCloud/github-access/pull/1)).
