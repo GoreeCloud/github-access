@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,readdir,rm,writeFile,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
@@ -59,4 +59,38 @@ test('HTTP session cookie, CSRF, restart restoration, write checks and logout',a
   assert.deepEqual(await (await request('/api/session','GET',undefined,id)).json(),{connected:false});
   assert.equal((await request('/api/github/user','GET',undefined,id)).status,401);
  }finally{if(server)await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true})}
+});
+
+test('unreadable saved session returns to sign-in, keeps the file and is replaced on reconnect',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'gca-test-'));const oldKey=randomBytes(32);const reported=[];
+ const provider=async url=>url.pathname==='/user'?Response.json({login:'fixture'}):Response.json([]);
+ const origin='https://fixture.invalid';let server;
+ try{
+  const before=new SessionStore(dir,oldKey);await before.init();const id=await before.create(fixture);const [file]=await readdir(dir);
+  const store=new SessionStore(dir,randomBytes(32));await store.init();
+  const handler=sessionHandler({store,origin,allowedLogin:'fixture',fetcher:provider,report:m=>reported.push(m)});
+  server=createServer(async(req,res)=>{if(!await handler(req,res)){res.statusCode=404;res.end()}});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const base='http://127.0.0.1:'+server.address().port;
+  const request=(path,method='GET',data)=>fetch(base+path,{method,headers:{'X-GC-Client':'1',Origin:origin,Cookie:'__Host-gca='+id},...(data?{body:JSON.stringify(data)}:{})});
+  const restore=await request('/api/session');assert.equal(restore.status,200);assert.deepEqual(await restore.json(),{connected:false});
+  assert.equal(restore.headers.get('set-cookie'),null,'cookie survives so a corrected key restores the session');
+  assert.equal((await request('/api/github/user')).status,401);
+  assert.deepEqual(await readdir(dir),[file]);assert.equal((await before.load(id)).token,fixture);
+  assert.equal(reported.length,1);assert.ok(!reported[0].includes(id)&&!reported[0].includes(fixture)&&!reported[0].includes(file));
+  await writeFile(join(dir,file),'short');assert.deepEqual(await (await request('/api/session')).json(),{connected:false});
+  const login=await request('/api/session','POST',{token:fixture});assert.equal(login.status,200);
+  const files=await readdir(dir);assert.equal(files.length,1);assert.notEqual(files[0],file);
+ }finally{if(server)await new Promise(resolve=>server.close(resolve));await rm(dir,{recursive:true,force:true})}
+});
+test('storage faults are not mistaken for a signed-out session',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'gca-test-'));
+ try{
+  const store=new SessionStore(dir,randomBytes(32));await store.init();const id=await store.create(fixture);const [file]=await readdir(dir);
+  await rm(join(dir,file));await mkdir(join(dir,file));
+  await assert.rejects(store.load(id),e=>e.code==='EISDIR');
+  let status;const res={writeHead:s=>{status=s},end(){}};
+  await sessionHandler({store,origin:'https://fixture.invalid',report(){}})({url:'/api/session',method:'GET',headers:{'x-gc-client':'1',cookie:'__Host-gca='+id}},res);
+  assert.equal(status,502);
+ }finally{await rm(dir,{recursive:true,force:true})}
 });

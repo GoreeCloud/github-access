@@ -13,6 +13,7 @@ function cookieId(req){
  const id=values.length===1?values[0].slice(cookieName.length+1):'';
  return /^[a-f0-9]{64}$/.test(id)?id:null;
 }
+export class UnreadableSession extends Error{constructor(){super('Saved session cannot be read')}}
 export class SessionStore{
  constructor(dir,key){if(!Buffer.isBuffer(key)||key.length!==32)throw Error('Session key must contain exactly 32 bytes');this.dir=dir;this.key=key;this.queue=Promise.resolve()}
  async init(){
@@ -45,15 +46,16 @@ export class SessionStore{
  })}
  async load(id){
   if(!id)return null;
+  let sealed,record;
+  try{sealed=await readFile(this.file(id))}catch(e){if(e.code==='ENOENT')return null;throw e}
   try{
-   const sealed=await readFile(this.file(id));if(sealed.length<29||sealed.length>8192)throw Error('Invalid session');
+   if(sealed.length<29||sealed.length>8192)throw Error('Invalid session');
    const cipher=createDecipheriv('aes-256-gcm',this.key,sealed.subarray(0,12));
    cipher.setAAD(Buffer.from(hash(id)));cipher.setAuthTag(sealed.subarray(-16));
-   const record=JSON.parse(Buffer.concat([cipher.update(sealed.subarray(12,-16)),cipher.final()]).toString('utf8'));
+   record=JSON.parse(Buffer.concat([cipher.update(sealed.subarray(12,-16)),cipher.final()]).toString('utf8'));
    if(!tokenPattern.test(record.token)||!Number.isSafeInteger(record.expires))throw Error('Invalid session');
-   if(record.expires<=now())return null
-   return record
-  }catch(e){if(e.code==='ENOENT')return null;throw e}
+  }catch{throw new UnreadableSession()}
+  return record.expires<=now()?null:record
  }
  async remove(id){return this.serial(async()=>{if(id)await unlink(this.file(id)).catch(e=>{if(e.code!=='ENOENT')throw e})})}
 }
@@ -86,8 +88,15 @@ async function provider(path,method,token,data,fetcher){
  try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>4*1024*1024)throw Error('Response too large');chunks.push(value)}}finally{await reader.cancel().catch(()=>{})}
  return {status:response.status,data:JSON.parse(Buffer.concat(chunks).toString('utf8'))}
 }
-export function sessionHandler({store,origin,allowedLogin,fetcher=fetch}){
- let loginWindow=0,attempts=0;
+export function sessionHandler({store,origin,allowedLogin,fetcher=fetch,report=console.error}){
+ let loginWindow=0,attempts=0,reported=false;
+ // A changed key or damaged file must lead back to sign-in, not to an endless error. The file and cookie are kept so
+ // that restoring the right key restores the session; signing in again replaces both.
+ const readable=async pending=>{try{return {record:await pending}}catch(e){
+  if(!(e instanceof UnreadableSession))throw e;
+  if(!reported){reported=true;report('A saved session could not be read. Check that GCA_SESSION_KEY has not changed.')}
+  return {record:null,unreadable:true}
+ }};
  const send=(res,status,data,extra={})=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra});res.end(status===204?undefined:JSON.stringify(data))};
  return async(req,res)=>{
   const path=req.url;
@@ -109,14 +118,14 @@ export function sessionHandler({store,origin,allowedLogin,fetcher=fetch}){
     }
     if(req.method==='DELETE'){await store.remove(id);send(res,204,null,{'Set-Cookie':cookie('',0)});return true}
     if(req.method==='GET'){
-     const record=await store.renew(id);
-     if(!record){send(res,200,{connected:false},{'Set-Cookie':cookie('',0)});return true}
+     const {record,unreadable}=await readable(store.renew(id));
+     if(!record){send(res,200,{connected:false},unreadable?{}:{'Set-Cookie':cookie('',0)});return true}
      // Renew the cookie and encrypted session only when the app is reopened.
      send(res,200,{connected:true},{'Set-Cookie':cookie(id,LIFETIME)});return true
     }
     send(res,405,{error:'Method denied'});return true
    }
-   const record=await store.load(id);if(!record){send(res,401,{error:'Sign in again'});return true}
+   const {record}=await readable(store.load(id));if(!record){send(res,401,{error:'Sign in again'});return true}
    const target=path.slice('/api/github'.length);
    if(!allowedPath(target,req.method)){send(res,403,{error:'Endpoint denied'});return true}
    let data;
