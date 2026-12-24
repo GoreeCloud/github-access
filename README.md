@@ -1,5 +1,8 @@
 # GoreeCloud GitHub Access
 
+**Internal document revision:** rev.1 (first controlled baseline)  
+**Last edited:** 2026-12-09T08:33:10-06:00
+
 An independent developer-preview GitHub management client for native Android and a self-hosted browser application. The approved dashboard uses navy surfaces, rounded repository cards, blue accents, search, overview metrics, five navigation sections and a repository creation action. It is not an official GitHub product.
 
 ## Current capabilities
@@ -28,6 +31,8 @@ Android saves a GitHub-validated scoped token using AES-256-GCM with a non-expor
 Web persistent sign-in requires the session service configured with an exact HTTPS origin, owner-only session storage and a random 32-byte encryption key. Tokens are validated by GitHub and encrypted server-side; browser receives only an opaque Secure HttpOnly SameSite=Strict cookie (rolling 365-day inactivity lifetime, subject to browser limits). No browser local/session storage for tokens. The backend has an allowlisted GitHub proxy, bounded requests, exact origin/custom-header checks, session deletion and provider permission/identity checks for repository mutations. Owner login allowlisted; single process only; in-flight requests may complete after logout. GitHub token expiry/revocation always applies. The app's read-only toggle is a client safety control, not a separate provider authorization grant. Use a least-privilege token; no analytics or credential logging. No real token belongs in source, tests, logs or APKs.
 
 ## Deployment
+
+Independent deployments must supply their own host, HTTPS origin, authorized GitHub login, storage and freshly generated session key. The example environment leaves all three session settings empty; the session-enabled Compose override rejects unset or empty values. Source access does not grant access to another operator's server or credentials.
 
 The included container is for a separately qualified HTTPS reverse proxy. Persistent web sessions require the additional compose.sessions.yaml override, a private session-data directory writable by container UID 1000 (mode 0700), and an owner-only .env with GCA_ORIGIN, GCA_ALLOWED_LOGIN (authorized owner login) and GCA_SESSION_KEY. Use a securely generated 32-byte base64 key, preserve it securely, and never commit it. Run docker compose -f compose.yaml -f compose.sessions.yaml config --quiet before building; do not print expanded configuration. Base Compose alone serves the static UI but intentionally disables web sign-in. For the base container: run `docker compose up --build -d` on an authorized host after verifying images, ports, domain and access policy. Default host binding is loopback only on port 8780. Do not expose plain HTTP or an unreviewed public instance. This is deployment configuration, not evidence of a live deployment.
 
