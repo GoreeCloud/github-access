@@ -45,7 +45,7 @@ internal interface SettingsActions {
 @Composable
 internal fun SettingsScreen(view: SettingsView, act: SettingsActions, bottom: PaddingValues) {
     val b = LocalBlue.current
-    LazyColumn(Modifier.fillMaxSize().background(b.ground), contentPadding = bottom) {
+    LazyColumn(Modifier.fillMaxSize().background(b.ground).clockBand(b.top), contentPadding = bottom) {
         item { TopArea("Settings", if (view.login.isBlank()) "Not connected" else "Connected as " + view.login) }
         item {
             Heading("Profile")
@@ -77,7 +77,7 @@ internal fun SettingsScreen(view: SettingsView, act: SettingsActions, bottom: Pa
         }
         item {
             Heading("Repositories")
-            SettingRow(R.drawable.gc_repo, "Allow changes", if (view.changesAllowed) "You can create and delete repositories, if GitHub lets you." else "Read only. Nothing on GitHub can be changed from here.", view.changesAllowed, view.login.isNotBlank() && !view.busy, act::allowChanges)
+            SettingRow(R.drawable.gc_repo, "Allow changes", if (view.changesAllowed) "You can change things on GitHub, if your token and GitHub let you." else "Read only. Nothing on GitHub can be changed from here.", view.changesAllowed, view.login.isNotBlank() && !view.busy, act::allowChanges)
             Line()
         }
         item {

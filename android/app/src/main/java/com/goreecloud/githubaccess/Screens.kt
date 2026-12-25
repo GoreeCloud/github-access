@@ -68,7 +68,7 @@ internal fun HomeScreen(needs: NeedsYou?, progress: Pair<Int, Int>, notice: Stri
         }
         return
     }
-    LazyColumn(Modifier.fillMaxSize().background(b.ground), contentPadding = bottom) {
+    LazyColumn(Modifier.fillMaxSize().background(b.ground).clockBand(b.top), contentPadding = bottom) {
         item { TopArea(needs.headline(), needs.summary()) { RoundButton(R.drawable.gc_search, "Search repositories", onClick = onSearch) } }
         if (notice != null) item { Notice(notice, "Try again", onRetry) }
         item { Spacer(Modifier.height(8.dp)) }
@@ -126,7 +126,7 @@ internal fun ReposScreen(
     val b = LocalBlue.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(focusSearch) { if (focusSearch) runCatching { focus.requestFocus() } }
-    LazyColumn(Modifier.fillMaxSize().background(b.ground).imePadding(), contentPadding = bottom) {
+    LazyColumn(Modifier.fillMaxSize().background(b.ground).clockBand(b.top).imePadding(), contentPadding = bottom) {
         item { TopArea("Repositories", "$all you can open") { if (canCreate) RoundButton(R.drawable.gc_plus, "New repository", onClick = onCreate) } }
         item(key = "search") {
             OutlinedTextField(
@@ -295,7 +295,7 @@ internal fun repoRows(tab: String, d: RepoInspection, repo: String, checks: Map<
 
 @Composable
 internal fun ActivityScreen(events: List<JSONObject>?, loading: Boolean, totals: String?, bottom: PaddingValues, onRetry: () -> Unit, onOpen: (JSONObject) -> (() -> Unit)?) {
-    LazyColumn(Modifier.fillMaxSize().background(LocalBlue.current.ground), contentPadding = bottom) {
+    LazyColumn(Modifier.fillMaxSize().background(LocalBlue.current.ground).clockBand(LocalBlue.current.top), contentPadding = bottom) {
         item { TopArea("Activity", totals) }
         item { Spacer(Modifier.height(8.dp)) }
         when {
@@ -326,7 +326,7 @@ internal fun InboxScreen(items: List<JSONObject>?, status: String, loading: Bool
         else StateScreen(Badge.CROSS, "Your inbox did not load", if (status == "Rate limited") "GitHub is limiting requests. Wait a few minutes, then try again." else "GitHub did not answer as expected. Your repositories still work.", "Try again", onRetry, "Open GitHub notifications", onGitHub, noBrowser, bottom)
     }
     if (items != null && items.isEmpty()) return StateScreen(Badge.CHECK, "Your inbox is empty", "New notifications from GitHub appear here.", "Refresh", onRetry, bottom = bottom)
-    LazyColumn(Modifier.fillMaxSize().background(LocalBlue.current.ground), contentPadding = bottom) {
+    LazyColumn(Modifier.fillMaxSize().background(LocalBlue.current.ground).clockBand(LocalBlue.current.top), contentPadding = bottom) {
         val unread = items.orEmpty().count { it.optBoolean("unread") }
         item { TopArea("Inbox", if (items == null) "Reading your notifications" else if (unread == 0) "Everything is read" else "$unread not read yet") }
         item { Spacer(Modifier.height(8.dp)) }
@@ -366,7 +366,8 @@ internal fun SettingLink(icon: Int, title: String, text: String?, enabled: Boole
 @Composable
 internal fun ConnectScreen(draft: String, message: String?, busy: Boolean, onDraft: (String) -> Unit, onConnect: () -> Unit, onCreateToken: () -> Unit) {
     val b = LocalBlue.current
-    Column(Modifier.fillMaxSize().background(b.ground).imePadding().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().background(b.ground).clockBand(Navy) { scroll.value > 0 }.imePadding().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.fillMaxWidth().background(Navy), Alignment.Center) { PassArt(330, 86, Navy, Badge.CHECK) }
         Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 26.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
