@@ -51,9 +51,24 @@ export function pullItem(issue,passed,failed){
  return {key:'pull/'+repo+'/'+issue.number,kind:'pull',mark:broken?'failed':'waiting',title:issue.title||'Pull request #'+issue.number,repo,number:issue.number,
   note:shortName(repo)+' #'+issue.number+checks+(issue.draft?' · draft':''),at:issue.updated_at,url:issue.html_url};
 }
-export function assembleNeeds({pulls,total=0,incomplete=false,health,eligible,drafts=null,checks=new Map()}){
+/** Only critical and high alerts are asked for. */
+export function alertItem(repo,a){
+ const fix=a.security_vulnerability?.first_patched_version?.identifier;
+ return {key:'alert/'+repo+'/'+a.number,kind:'alert',alert:true,mark:'failed',title:(a.security_advisory?.summary||'A dependency has a known weakness').slice(0,160),repo,note:[shortName(repo),a.security_advisory?.severity,fix?'fixed in '+fix:'no fix yet'].filter(Boolean).join(' · '),at:a.created_at,url:a.html_url};
+}
+/** Null when the token may not see alerts. Repositories that turned them off are passed over. */
+export async function loadAlerts(request,repos){
+ const read=repo=>request(repoPath(repo)+'/dependabot/alerts?state=open&severity=critical,high&per_page=30').then(list=>list.map(a=>alertItem(repo,a)),e=>{if(e?.status===401||(e?.status===403&&/not accessible/i.test(e.reason??'')))throw e;return []});
+ try{
+  const found=[];
+  for(const repo of repos.slice(0,2))found.push(...await read(repo));
+  for(let i=2;i<repos.length;i+=4)found.push(...(await Promise.all(repos.slice(i,i+4).map(read))).flat());
+  return found;
+ }catch(e){if(e?.status===401)throw e;return null}
+}
+export function assembleNeeds({pulls,total=0,incomplete=false,health,eligible,drafts=null,checks=new Map(),alerts=null}){
  const known=health.filter(Boolean),failed=i=>i.mark==='failed'?0:1;
- const items=[...known.flatMap(h=>h.failed),...(pulls??[])].sort((a,b)=>failed(a)-failed(b)||String(b.at).localeCompare(String(a.at)));
+ const items=[...known.flatMap(h=>h.failed),...(alerts??[]),...(pulls??[])].sort((a,b)=>failed(a)-failed(b)||String(b.at).localeCompare(String(a.at)));
  const unlisted=pulls?Math.max(0,total-pulls.length):0;
  return {items,well:known.filter(h=>!h.failed.length&&h.passed).map(h=>h.repo),checked:known.length,eligible,pullsKnown:Boolean(pulls),morePulls:incomplete||unlisted>0,unlisted,drafts,checks};
 }
@@ -66,9 +81,10 @@ export function headline(n){
 }
 export const draftLine=n=>!n.drafts?null:n.drafts===1?'One draft is still being worked on.':numberWord(n.drafts)+' drafts are still being worked on.';
 export function summary(n){
- const failed=n.items.filter(i=>i.mark==='failed').length,waiting=n.items.length-failed+n.unlisted,parts=[];
+ const alerts=n.items.filter(i=>i.alert).length,failed=n.items.filter(i=>i.mark==='failed'&&!i.alert).length,waiting=n.items.length-failed-alerts+n.unlisted,parts=[];
  if(failed)parts.push(failed===1?'one failed check':numberWord(failed).toLowerCase()+' failed checks');
  if(waiting)parts.push(waiting===1?'one pull request':numberWord(waiting).toLowerCase()+' pull requests');
+ if(alerts)parts.push(alerts===1?'one alert':numberWord(alerts).toLowerCase()+' alerts');
  if(!parts.length)return complete(n)?'All checks passed. '+(draftLine(n)??'No pull requests are waiting.'):'Not everything could be checked.';
  const text=parts.join(', ');
  return text[0].toUpperCase()+text.slice(1);
@@ -92,6 +108,8 @@ export async function loadNeeds(request,login,repos,progress=()=>{}){
  progress(0,chosen.length);
  const searches=Promise.all(['ready','success','failure','draft'].map(which=>orNull(request(pullsQuery(login,which)))));
  searches.catch(()=>{});
+ const alerts=loadAlerts(request,chosen.map(r=>r.full_name));
+ alerts.catch(()=>{});
  const health=[];
  for(let i=0;i<chosen.length;i+=AT_ONCE){
   health.push(...await Promise.all(chosen.slice(i,i+AT_ONCE).map(r=>orNull(request(runsPath(r.full_name,r.default_branch)).then(d=>repoHealth(r.full_name,d.workflow_runs))))));
@@ -101,7 +119,7 @@ export async function loadNeeds(request,login,repos,progress=()=>{}){
  const keys=found=>found&&new Set(found.items.map(i=>pullKey(repoOfIssue(i),i.number)));
  const passed=keys(success),failed=keys(failure);
  return assembleNeeds({
-  pulls:ready&&ready.items.map(i=>pullItem(i,passed,failed)),total:ready?.total_count,incomplete:Boolean(ready?.incomplete_results),health,eligible:repos.length,
+  pulls:ready&&ready.items.map(i=>pullItem(i,passed,failed)),total:ready?.total_count,incomplete:Boolean(ready?.incomplete_results),health,eligible:repos.length,alerts:await alerts,
   drafts:draft&&!draft.incomplete_results?draft.total_count:null,
   checks:new Map([...[...passed??[]].map(k=>[k,true]),...[...failed??[]].map(k=>[k,false])]),
  });

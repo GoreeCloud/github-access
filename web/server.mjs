@@ -11,8 +11,8 @@ if(process.env.GCA_SESSION_KEY||process.env.GCA_SESSION_DIR||origin){
  store=new SessionStore(process.env.GCA_SESSION_DIR,Buffer.from(process.env.GCA_SESSION_KEY,'base64'));await store.init();
 }
 const handleSession=sessionHandler({store,origin,allowedLogin});
-const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml'};
-const headers={'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
+const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.ttf':'font/ttf','.png':'image/png','.ico':'image/x-icon','.webmanifest':'application/manifest+json'};
+const headers={'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cache-Control':'no-store','Permissions-Policy':'camera=(), microphone=(), geolocation=()'};
 createServer(async(req,res)=>{
  try{
   if(await handleSession(req,res))return;
@@ -21,6 +21,11 @@ createServer(async(req,res)=>{
   const file=resolve(root,'.'+(path==='/'?'/index.html':path));
   if(!file.startsWith(root+sep)||!types[extname(file)]||!(await stat(file)).isFile())throw Error('not found');
   const data=await readFile(file);
-  res.writeHead(200,{...headers,'Content-Type':types[extname(file)],'Content-Length':data.length});res.end(req.method==='HEAD'?undefined:data);
- }catch{res.writeHead(404,headers);res.end('Not found')}
+  // Names under /assets/ hold a checksum of the content, so they never change.
+  const lasting=path.startsWith('/assets/')?{'Cache-Control':'public, max-age=31536000, immutable'}:{};
+  res.writeHead(200,{...headers,...lasting,'Content-Type':types[extname(file)],'Content-Length':data.length});res.end(req.method==='HEAD'?undefined:data);
+ }catch{
+  const page=req.headers.accept?.includes('text/html')?await readFile(resolve(root,'not-found.html')).catch(()=>null):null;
+  res.writeHead(404,{...headers,'Content-Type':page?types['.html']:'text/plain; charset=utf-8'});res.end(req.method==='HEAD'?undefined:page??'Not found')
+ }
 }).listen(8780,'0.0.0.0');

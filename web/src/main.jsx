@@ -1,56 +1,191 @@
-import React,{useState,useEffect,useRef} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {createApi,SERVER_SESSION,sessionRequest} from './api.js';
-import './style.css';
+import {createApi,SERVER_SESSION,serverCall,sessionRequest} from './api.js';
 import {loadTheme,saveTheme,applyTheme} from './theme.js';
-import CodeExplorer from './CodeExplorer.jsx';
-const tabs=['Home','Repos','Activity','Inbox','Settings'];
-const icons=['home','repo','pulse','inbox','settings'];
-function Icon({name}){const paths={home:'M3 10 12 3l9 7v11H3z M9 21v-8h6v8',repo:'M5 3h14v15H5z M5 18v3h14 M8 7h8',pulse:'M2 12h5l3-8 4 16 3-8h5',inbox:'M3 4h18v16H3z M3 12h5l2 3h4l2-3h5',settings:'M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2M6 18l2-2m8-8 2-2 M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10',search:'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14 M15 15l6 6',plus:'M12 4v16M4 12h16'};return <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>}
+import {ago,coverage,complete,draftLine,grouped,headline,loadNeeds,ownedRepos,shortName,summary} from './needs.js';
+import {eventRow,placeHash,readPlace,repoFacts,stageOf} from './pages.js';
+import {AppMark,Avatar,Icon,Notice,Outside,Pass,Row,Rows,State} from './parts.jsx';
+import {FilesPage,ItemPage,RepoPage,TokenPage} from './Detail.jsx';
+import Sheets from './Sheets.jsx';
+import './style.css';
+
+const places=[['home','Home','Home'],['repos','Repos','Repositories'],['activity','Activity','Activity'],['inbox','Inbox','Inbox'],['settings','Settings','Settings']];
+const LIST='/user/repos?sort=updated&affiliation=owner,collaborator,organization_member',STALE=10*60*1000;
+const connectErrors={400:'That is not a GitHub token. Copy it again.',401:'GitHub did not accept this token. Check it and try again.',403:'This GitHub account may not use this server.',429:'Too many tries. Wait a minute, then try again.'};
+const endWords=raw=>{const d=/^\d{4}-\d\d-\d\d/.exec(raw??'')?.[0];return d?new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric',timeZone:'UTC'}):null};
+
+function usePlace(){
+ const [at,setAt]=useState(()=>readPlace(location.hash));
+ useEffect(()=>{const read=()=>setAt(readPlace(location.hash));addEventListener('hashchange',read);return()=>removeEventListener('hashchange',read)},[]);
+ return [at,useCallback(next=>{const hash=placeHash(next);if(location.hash!==hash)location.hash=hash;setAt(readPlace(hash))},[])];
+}
+const wideNow=()=>matchMedia('(min-width:1100px)').matches;
+function useWide(){
+ const [wide,setWide]=useState(wideNow);
+ useEffect(()=>{const m=matchMedia('(min-width:1100px)'),read=()=>setWide(m.matches);m.addEventListener('change',read);return()=>m.removeEventListener('change',read)},[]);
+ return wide;
+}
+
+function Connect({mode,onConnected,message}){
+ const [draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(message);
+ async function connect(){
+  if(busy||!draft.trim())return;
+  setBusy(true);setError(null);
+  try{await sessionRequest('POST',{token:draft.trim()});setDraft('');onConnected()}
+  catch(e){setError(connectErrors[e.status]??(e.status?'The server could not finish this. Try again in a minute.':'No connection. Try again when you are back online.'))}
+  finally{setBusy(false)}
+ }
+ return <div className="connect"><div className="connect-art"><Pass/></div><main><div className="connect-in">
+  <div className="brand big"><AppMark size={52}/>GitHub Access</div><h1>Connect your GitHub</h1><p>You do this once. The server encrypts your token, and this browser never keeps it.</p>
+  {mode==='unavailable'?<Notice>Sign-in is not set up on this server yet.</Notice>:<form onSubmit={e=>{e.preventDefault();connect()}}><label htmlFor="token">GitHub access token</label>{error&&<p id="token-error" className="error" role="alert">{error}</p>}<input id="token" type="password" autoComplete="off" placeholder="Paste your token" aria-describedby={error?'token-error':undefined} value={draft} onChange={e=>setDraft(e.target.value)}/><button className="main" disabled={busy||!draft.trim()}>{busy?'Connecting…':'Connect GitHub'}</button></form>}
+  <p><Outside href="https://github.com/settings/tokens" className="text">Create a token on GitHub</Outside></p>
+ </div></main></div>;
+}
+
 function App(){
  const [theme,setTheme]=useState(loadTheme);
  useEffect(()=>{applyTheme(theme);saveTheme(theme)},[theme]);
- const [token,setToken]=useState(''),[draft,setDraft]=useState(''),[tab,setTab]=useState('Home'),[query,setQuery]=useState(''),[profile,setProfile]=useState(null),[repos,setRepos]=useState([]),[events,setEvents]=useState(null),[inbox,setInbox]=useState(null),[counts,setCounts]=useState([null,null]),[error,setError]=useState(''),[busy,setBusy]=useState(false),[modal,setModal]=useState(null),[name,setName]=useState(''),[description,setDescription]=useState(''),[priv,setPriv]=useState(true),[confirm,setConfirm]=useState('');
- const [sessionMode,setSessionMode]=useState('checking'),[connecting,setConnecting]=useState(false);
- useEffect(()=>{let active=true;sessionRequest().then(r=>{if(active){setSessionMode('persistent');if(r.connected)setToken(SERVER_SESSION)}}).catch(()=>{if(active)setSessionMode('unavailable')});return()=>{active=false}},[]);
- async function connect(){if(connecting||sessionMode!=='persistent')return;setConnecting(true);setError('');try{await sessionRequest('POST',{token:draft.trim()});setDraft('');setToken(SERVER_SESSION)}catch(e){setError(e.message)}finally{setConnecting(false)}}
- const [inspection,setInspection]=useState(null),[inspectionBusy,setInspectionBusy]=useState(false);
- const [manage,setManage]=useState(true),[codeOpen,setCodeOpen]=useState(false);
+ const [mode,setMode]=useState('checking'),[token,setToken]=useState(''),[ended,setEnded]=useState(null);
+ const [at,go]=usePlace(),wide=useWide();
+ const [user,setUser]=useState(null),[repos,setRepos]=useState([]),[needs,setNeeds]=useState(null),[progress,setProgress]=useState([0,0]),[loading,setLoading]=useState(false),[error,setError]=useState(null),[refresh,setRefresh]=useState(0);
+ const [events,setEvents]=useState(undefined),[issues,setIssues]=useState(null),[inbox,setInbox]=useState(undefined);
+ const [query,setQuery]=useState(''),[filter,setFilter]=useState('All'),[byName,setByName]=useState(false);
+ const [manage,setManage]=useState(true),[asked,setAsked]=useState(null),[busy,setBusy]=useState(false),[sheetError,setSheetError]=useState(null),[message,setMessage]=useState(null);
+ const [may,setMay]=useState({}),[ends,setEnds]=useState(null),[mayBusy,setMayBusy]=useState(false),[mayError,setMayError]=useState(null);
+ const search=useRef(null),readAt=useRef(0),connected=Boolean(token&&user);
+ const request=useMemo(()=>token?createApi(token).request:null,[token]);
+ const again=()=>setRefresh(n=>n+1);
+
+ const check=useCallback(()=>{setMode('checking');sessionRequest().then(r=>{setMode('ready');if(r.connected)setToken(SERVER_SESSION)},e=>setMode(e.status===503?'unavailable':'offline'))},[]);
+ useEffect(check,[]);
+ const forget=useCallback(words=>{setToken('');setUser(null);setRepos([]);setNeeds(null);setProgress([0,0]);setEvents(undefined);setInbox(undefined);setIssues(null);setError(null);setQuery('');setManage(true);setAsked(null);setMessage(null);setMay({});setEnds(null);setMayError(null);setEnded(words)},[]);
+ const lost=useCallback(()=>forget('GitHub ended this sign-in. Connect again.'),[forget]);
+
+ useEffect(()=>{
+  if(!token)return;let active=true;const api=createApi(token);
+  setLoading(true);setError(null);readAt.current=Date.now();
+  (async()=>{
+   try{
+    const u=await api.request('/user'),list=await api.pages(LIST);
+    if(!active)return;setUser(u);setRepos(list);
+    const n=await loadNeeds(api.request,u.login,ownedRepos(list,u.login),(...p)=>active&&setProgress(p));
+    if(active)setNeeds(n);
+   }catch(e){if(active){if(e?.status===401)lost();else setError(e?.status?'GitHub did not answer as expected. This may be out of date.':'No connection. This may be out of date.')}}
+   finally{if(active)setLoading(false)}
+  })();
+  return()=>{active=false};
+ },[token,refresh]);
+ // Home answers "what needs me now", so an old answer is read again when the person comes back.
+ useEffect(()=>{const back=()=>{if(document.visibilityState==='visible'&&token&&Date.now()-readAt.current>=STALE)again()};document.addEventListener('visibilitychange',back);return()=>document.removeEventListener('visibilitychange',back)},[token]);
+ // Activity and inbox are read when they are opened, so that Home stays quick.
+ useEffect(()=>{
+  if(!connected)return;let active=true;const set=fn=>v=>active&&fn(v),fail=fn=>e=>{if(!active)return;if(e?.status===401)lost();else fn(e?.status??0)};
+  if(at.place==='activity'){
+   request('/users/'+encodeURIComponent(user.login)+'/events?per_page=30').then(set(setEvents),fail(()=>setEvents(null)));
+   request('/search/issues?q='+encodeURIComponent('user:'+user.login+' is:open is:issue')+'&per_page=1').then(d=>active&&setIssues(d.total_count),()=>{});
+  }
+  if(at.place==='inbox')request('/notifications?per_page=50').then(set(setInbox),fail(setInbox));
+  return()=>{active=false};
+ },[at.place,connected,refresh]);
+ useEffect(()=>setMessage(null),[at.repo,at.kind,at.number]);
+
+ const repoNamed=name=>repos.find(r=>r.full_name.toLowerCase()===name?.toLowerCase());
+ const first=wide&&at.place==='home'&&!at.repo?needs?.items.find(i=>!i.alert):null;
+ const shown=first?{place:'home',repo:first.repo,kind:first.kind,number:first.number??first.run}:at,shownRepo=repoNamed(shown.repo);
+ const canChange=manage&&Boolean(shownRepo)&&!shownRepo.archived,canManage=canChange&&shownRepo.permissions?.admin===true;
+ const ask=next=>{setSheetError(null);setMessage(null);setAsked(next)};
+ const closeSheet=()=>{setAsked(null);setSheetError(null)};
+ async function work(run,done){
+  if(!manage||busy)return;setBusy(true);setSheetError(null);
+  try{await run();setAsked(null);setMessage(done??null);again()}
+  catch(e){if(e?.status===401)lost();else setSheetError(e?.status?e.message:'No connection. Check on GitHub whether it still happened before you try again.')}
+  finally{setBusy(false)}
+ }
+ const act=(ability,input,done)=>work(async()=>{
+  try{
+   const answer=await serverCall('/api/act',{...input,repo:shownRepo.full_name,id:shownRepo.id});
+   setMay(m=>({...m,[ability]:true}));
+   if(answer.topics)setRepos(list=>list.map(r=>r.id===shownRepo.id?{...r,topics:answer.topics}:r));
+  }catch(e){if(e?.status===403)setMay(m=>({...m,[ability]:false}));throw e}
+ },done);
  const api=token?createApi(token,fetch,manage):null;
- const dialog=useRef(null),busyNow=useRef(busy);busyNow.current=busy;
- const open=Boolean(modal);
- useEffect(()=>{if(!open)return;
-  const opener=document.activeElement;dialog.current?.focus();
-  const keys=e=>{
-   if(e.key==='Escape'&&!busyNow.current){e.preventDefault();setModal(null);return}
-   if(e.key!=='Tab'||!dialog.current)return;
-   const stops=[...dialog.current.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]')];
-   const first=stops[0],last=stops[stops.length-1],at=document.activeElement;
-   if(!first){e.preventDefault();dialog.current.focus()}
-   else if(!dialog.current.contains(at)||(e.shiftKey?at===first||at===dialog.current:at===last)){e.preventDefault();(e.shiftKey?last:first).focus()}
-  };
-  document.addEventListener('keydown',keys);
-  return()=>{document.removeEventListener('keydown',keys);if(opener?.isConnected)opener.focus()}
- },[open]);
- const inspectedRepo=modal?.kind==='repo'?modal.r.full_name:null;
- useEffect(()=>{let active=true;setInspection(null);setInspectionBusy(Boolean(inspectedRepo&&token));if(inspectedRepo&&token)createApi(token).inspect(inspectedRepo).then(value=>{if(active)setInspection(value)}).catch(()=>{}).finally(()=>{if(active)setInspectionBusy(false)});return()=>{active=false}},[inspectedRepo,token]);
- useEffect(()=>{if(!token)return;let active=true;const a=createApi(token);setBusy(true);setError('');(async()=>{try{const u=await a.request('/user');const r=await a.pages('/user/repos?sort=updated&affiliation=owner,collaborator,organization_member');if(!active)return;setProfile(u);setRepos(r);const outcomes=await Promise.allSettled([a.request('/users/'+encodeURIComponent(u.login)+'/events?per_page=30'),a.request('/notifications?per_page=50'),...['issue','pr'].map(k=>a.request('/search/issues?q='+encodeURIComponent('user:'+u.login+' is:open is:'+k)+'&per_page=1'))]);if(active){setEvents(outcomes[0].status==='fulfilled'?outcomes[0].value:null);setInbox(outcomes[1].status==='fulfilled'?outcomes[1].value:null);setCounts(outcomes.slice(2).map(o=>o.status==='fulfilled'?o.value.total_count:null))}}catch(e){if(active){setError(e.message);if(e.message.includes('(401)')){setToken('');setProfile(null);setRepos([]);setEvents(null);setInbox(null);setCounts([null,null])}}}finally{if(active)setBusy(false)}})();return()=>{active=false}},[token]);
- const visible=repos.filter(r=>r.full_name.toLowerCase().includes(query.toLowerCase())||(r.description||'').toLowerCase().includes(query.toLowerCase()));
- async function logout(){try{if(token===SERVER_SESSION)await sessionRequest('DELETE')}catch(e){setError(e.message);return}setManage(true);setCodeOpen(false);setToken('');setDraft('');setProfile(null);setRepos([]);setEvents(null);setInbox(null);setCounts([null,null]);setError('');setBusy(false);setModal(null)}
- async function mutate(action){if(!manage||busy)return;setBusy(true);setError('');try{await action();setModal(null);try{setRepos(await api.pages('/user/repos?sort=updated&affiliation=owner,collaborator,organization_member'))}catch{setRepos([]);setProfile(null);setError('GitHub accepted the change, but refreshing failed. Disconnect and reconnect before further changes.')}}catch(e){setError(e.message+' Verify the current repository state before retrying.')}finally{setBusy(false)}}
- function create(){if(!manage||busy)return;setName('');setDescription('');setPriv(true);setModal({kind:'create'})}
- const row=r=><button className="repo" key={r.id} onClick={()=>{setConfirm('');setCodeOpen(false);setModal({kind:'repo',r})}}><Icon name="repo"/><span><strong>{r.name}</strong><small>{r.owner?.login} · {r.language||'Unspecified'} · {r.private?'Private':'Public'}{r.archived?' · Archived':''}</small></span><span className="chevron">›</span></button>;
- return <div className="shell"><aside><div className="brand">GitHub Access<small>GoreeCloud</small></div><nav>{tabs.map((t,i)=><button key={t} className={tab===t?'selected':''} aria-current={tab===t?'page':undefined} onClick={()=>setTab(t)}><Icon name={icons[i]}/><span>{t}</span></button>)}</nav></aside><main><header><h1>GitHub Access</h1><button className="avatar" aria-label="Account settings" onClick={()=>setTab('Settings')}>{profile?.login?.[0]?.toUpperCase()||'G'}</button></header><div className="search"><Icon name="search"/><input aria-label="Search repositories" placeholder="Search your repositories" value={query} onChange={e=>{setQuery(e.target.value);if(tab!=='Home'&&tab!=='Repos')setTab('Repos')}}/></div>
- {error&&<p role="alert" className="error">{error}</p>}{busy&&<p role="status">Loading GitHub data…</p>}
- {!token?<section className="signin"><h2>Connect GitHub</h2><p>Connect once with a scoped GitHub token. The server encrypts it and restores your sign-in until you disconnect, GitHub revokes it, or the session expires.</p><form onSubmit={e=>{e.preventDefault();connect()}}><label>Personal access token<input type="password" autoComplete="off" value={draft} onChange={e=>setDraft(e.target.value)} required/></label><button className="primary" disabled={connecting||sessionMode!=='persistent'}>Connect</button></form>{sessionMode==='unavailable'&&<p role="alert">Persistent sign-in service is not configured. Use a configured HTTPS deployment.</p>}<a href="https://github.com/settings/tokens" target="_blank" rel="noreferrer">Manage GitHub tokens</a></section>:null}
- {tab==='Home'&&<><h2>Overview</h2><div className="stats">{[['Repositories',profile?repos.length:null],['Open issues',counts[0]],['Pull requests',counts[1]],['Workflow runs',null]].map(([label,value])=><div className="stat" key={label}><small>{label}</small><strong>{value??'—'}</strong></div>)}</div><div className="sectionhead"><h2>Your repositories</h2><button className="link" onClick={()=>setTab('Repos')}>View all</button></div><div className="rows">{visible.slice(0,6).map(row)}{profile&&!visible.length&&<p>No matching repositories.</p>}</div><small className="muted">Issue and PR totals cover repositories owned by the signed-in account. Workflow totals are not implemented yet.</small></>}
- {tab==='Repos'&&<><div className="sectionhead"><h2>Repositories</h2><button disabled={!profile||busy||!manage} className="link" onClick={create}>New repository</button></div><div className="rows">{visible.map(row)}</div></>}
- {tab==='Activity'&&<><h2>Recent activity</h2>{events===null?<p>Activity unavailable or not connected.</p>:events.length===0?<p>No recent activity.</p>:events.map(e=><article className="repo" key={e.id}><Icon name="pulse"/><span><strong>{e.type}</strong><small>{e.repo?.name} · {new Date(e.created_at).toLocaleString()}</small></span></article>)}</>}
- {tab==='Inbox'&&<><h2>Notifications</h2>{inbox===null?<p>Notifications unavailable or not connected.</p>:inbox.length===0?<p>No notifications.</p>:inbox.map(n=><article className="repo" key={n.id}><Icon name="inbox"/><span><strong>{n.subject?.title}</strong><small>{n.repository?.full_name} · {n.reason}</small></span></article>)}</>}
- {tab==='Settings'&&<><h2>Settings</h2><section className="stat appearance"><label>Appearance<select value={theme} onChange={e=>setTheme(e.target.value)}><option value="light">Light (default)</option><option value="dark">Dark</option></select></label><small>Saved on this browser.</small></section><section className="stat"><p>{profile?'Connected as '+profile.login:'Not connected'}</p>{token&&<button className="primary" disabled={busy} onClick={logout}>Disconnect</button>}<label className="check"><input type="checkbox" checked={manage} disabled={!profile||busy} onChange={e=>setManage(e.target.checked)}/>Repository management</label><p>{manage?'Management enabled. GitHub permissions still apply.':'Read-only mode. Turn management back on to create, archive or delete repositories.'}</p><p>Encrypted server-side session. No browser token storage. Disconnect removes the saved session.</p></section></>}
- {profile&&manage&&<button className="fab" disabled={busy} aria-label="Create repository" onClick={create}><Icon name="plus"/></button>}
- </main><nav className="bottom">{tabs.map((t,i)=><button key={t} className={tab===t?'selected':''} aria-current={tab===t?'page':undefined} onClick={()=>setTab(t)}><Icon name={icons[i]}/><span>{t}</span></button>)}</nav>
- {modal&&<div className="overlay"><section ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={modal.kind==='create'?'Create repository':'Repository details'} className="dialog"><button className="link close" disabled={busy} onClick={()=>setModal(null)}>Close</button>{modal.kind==='create'?<><h2>Create repository</h2><form onSubmit={e=>{e.preventDefault();mutate(()=>api.create(name,description,priv))}}><label>Name<input required pattern="[A-Za-z0-9_.-]+" value={name} onChange={e=>setName(e.target.value)}/></label><label>Description<input value={description} onChange={e=>setDescription(e.target.value)}/></label><label className="check"><input type="checkbox" checked={priv} onChange={e=>setPriv(e.target.checked)}/>Private repository</label><button className="primary" disabled={busy}>Create repository</button></form></>:<><h2>{modal.r.full_name}</h2><p>{modal.r.description||'No description'}</p><a href={'https://github.com/'+modal.r.full_name} target="_blank" rel="noreferrer">Open on GitHub</a>{codeOpen?<CodeExplorer token={token} repo={modal.r} onClose={()=>setCodeOpen(false)}/>:<><button className="primary browse-button" onClick={()=>setCodeOpen(true)}>Browse files</button><div className="repo-facts"><span>Default branch <strong>{modal.r.default_branch||'Unknown'}</strong></span><span>Stars <strong>{modal.r.stargazers_count??'—'}</strong></span><span>Forks <strong>{modal.r.forks_count??'—'}</strong></span></div>{inspectionBusy?<p role="status">Loading repository details…</p>:<><h3>Branches · first 20</h3>{inspection?.branches===null||!inspection?<p>Unavailable.</p>:inspection.branches.length===0?<p>No branches returned.</p>:inspection.branches.map(b=><div className="detail-row" key={b.name}>{b.name}{b.protected?' · Protected':''}</div>)}<h3>Recent commits · latest 10</h3>{inspection?.commits===null||!inspection?<p>Unavailable.</p>:inspection.commits.length===0?<p>No commits returned.</p>:inspection.commits.map(c=><div className="detail-row" key={c.sha}><strong>{c.sha?.slice(0,7)}</strong> · {c.commit?.message?.split('\n')[0]}</div>)}<h3>Workflow runs · latest 10</h3>{inspection?.runs===null||!inspection?<p>Unavailable or insufficient permissions.</p>:inspection.runs.length===0?<p>No workflow runs returned.</p>:inspection.runs.map(r=><div className="detail-row" key={r.id}><strong>{r.name}</strong><small>{r.status} · {r.conclusion||'Pending'} · {r.head_branch||'Unknown branch'}</small></div>)}</>}{manage&&modal.r.permissions?.admin&&<><h3>Repository management</h3><button disabled={busy||modal.r.archived} onClick={()=>mutate(()=>api.archive(modal.r.full_name,modal.r.id))}>Archive repository</button><h3>Danger zone</h3><p>Permanent deletion can destroy code and associated records. Archive instead if you may need them. Repository identity and admin permission are checked again before deletion, but this is not an atomic operation.</p><label>Type {modal.r.full_name}<input value={confirm} onChange={e=>setConfirm(e.target.value)}/></label><button className="danger" disabled={busy||confirm!==modal.r.full_name} onClick={()=>mutate(()=>api.remove(modal.r.full_name,confirm,modal.r.id))}>Delete repository permanently</button></>}</>}</>}{error&&<p role="alert" className="error">{error}</p>}</section></div>}</div>
+ const leave=()=>go({place:shown.place});
+ const create={
+  make:(name,about,hidden)=>work(()=>api.create(name,about,hidden)),
+  archive:r=>work(()=>api.archive(r.full_name,r.id),r.name+' is archived.'),
+  remove:(r,typed)=>work(async()=>{await api.remove(r.full_name,typed,r.id);setRepos(list=>list.filter(x=>x.id!==r.id));leave()}),
+  disconnect:async()=>{if(busy)return;setBusy(true);setSheetError(null);try{await sessionRequest('DELETE');forget(null);go({place:'home'})}catch{setSheetError('Your sign-in could not be removed. Try again.')}finally{setBusy(false)}},
+ };
+ async function checkToken(){
+  const target=ownedRepos(repos,user?.login)[0];
+  if(mayBusy)return;if(!target){setMayError('There is no repository of yours to ask about.');return}
+  setMayBusy(true);setMayError(null);
+  try{const r=await serverCall('/api/abilities',{repo:target.full_name,changes:manage});setMay(m=>({...m,...r.may}));setEnds(endWords(r.ends))}
+  catch(e){if(e?.status===401)lost();else setMayError(e?.status?'GitHub did not answer as expected.':'No connection. Try again when you are back online.')}
+  finally{setMayBusy(false)}
+ }
+
+ if(mode==='checking')return <div className="opening" role="status" aria-label="Opening GitHub Access"><AppMark size={104}/></div>;
+ if(mode==='offline')return <div className="alone"><State badge="cross" title="No connection" text="Your sign-in is safe on the server. Try again when you are back online."><button type="button" className="main" onClick={check}>Try again</button></State></div>;
+ if(!token)return <Connect mode={mode} message={ended} onConnected={()=>{setEnded(null);setToken(SERVER_SESSION)}}/>;
+ if(!user&&!loading&&error)return <div className="alone"><State badge="cross" title={error.startsWith('No')?'No connection':'GitHub did not answer'} text="Your sign-in is safe on the server. Try again in a moment."><button type="button" className="main" onClick={again}>Try again</button><button type="button" className="text" onClick={create.disconnect}>Use another token</button></State></div>;
+
+ const profile=<button type="button" className="profile" aria-label="Your profile and settings" onClick={()=>go({place:'settings'})}><Avatar login={user?.login}/></button>;
+ const open=shown.repo||shown.kind==='token',quiet=at.place==='home'&&needs&&!needs.items.length&&complete(needs)&&!error;
+ const found=repos.filter(r=>(filter==='All'||(filter==='Archived'?r.archived:!r.archived&&r.private===(filter==='Private')))&&(!query.trim()||(r.full_name+' '+(r.description??'')).toLowerCase().includes(query.trim().toLowerCase())));
+ if(byName)found.sort((a,b)=>a.name.localeCompare(b.name));
+ const field=(name,ref)=><label className={'field '+name}><Icon name="search" size={20}/><input ref={ref} type="search" aria-label="Search repositories" placeholder="Search repositories" value={query} onChange={e=>{setQuery(e.target.value);if(at.place!=='repos')go({place:'repos'})}}/></label>;
+ const lockedInbox=typeof inbox==='number'&&[401,403].includes(inbox);
+ const [title,sub]=at.place==='home'?needs?[headline(needs),summary(needs)]:['Checking your code',progress[1]?`${progress[0]} of ${progress[1]} repositories`:'Reading your repositories']
+  :at.place==='repos'?['Repositories',grouped(repos.length)+' you can open']:at.place==='activity'?['Activity',issues===null?null:issues===1?'1 open issue':grouped(issues)+' open issues']
+  :at.place==='inbox'?['Inbox',Array.isArray(inbox)?inbox.some(n=>n.unread)?inbox.filter(n=>n.unread).length+' not read yet':'Everything is read':'Reading your notifications']:['Settings','Connected as '+(user?.login??'…')];
+ const back=()=>shown.kind&&shown.place==='repos'?go({place:'repos',repo:shown.repo}):leave();
+ const common={again:refresh,needs,canChange,busy,message,back,go,ask,profile,onLost:lost};
+
+ return <div className={'shell'+(open?' open':'')+(open||at.place==='home'?' split':'')}>
+  <nav className="side" aria-label="Main"><div className="brand"><AppMark size={34}/>GitHub Access</div>{places.map(([id,,long])=><a key={id} href={'#'+id} aria-current={at.place===id?'page':undefined}><Icon name={id}/>{long}{id==='repos'&&repos.length>0&&<span className="count">{grouped(repos.length)}</span>}</a>)}<p>Signed in as<strong>{user?.login??'…'}</strong></p></nav>
+  <div className="page"><main className={quiet||lockedInbox&&at.place==='inbox'?'whole':undefined}>
+   <div className="tools"><span className="brand"><AppMark size={30}/><b>GitHub Access</b></span>{field('wide',null)}
+    {at.place!=='repos'&&<button type="button" className="round narrow" aria-label="Search repositories" onClick={()=>{go({place:'repos'});setTimeout(()=>search.current?.focus(),0)}}><Icon name="search"/></button>}
+    <button type="button" className="round" aria-label="Read everything again" disabled={loading} onClick={again}><Icon name="refresh"/></button>
+    {manage&&connected&&<button type="button" className="main small wide" disabled={busy} onClick={()=>ask({sheet:'create'})}>New repository</button>}
+    {manage&&connected&&at.place==='repos'&&<button type="button" className="round narrow" aria-label="New repository" disabled={busy} onClick={()=>ask({sheet:'create'})}><Icon name="plus"/></button>}{profile}</div>
+   {quiet?<State badge="check" title={headline(needs)} text={summary(needs)}><button type="button" className="pale" onClick={()=>go({place:'repos'})}>Browse repositories</button></State>
+   :at.place==='inbox'&&lockedInbox?<State badge="lock" title="This token can’t open your inbox" text="GitHub shares notifications only with classic tokens. The rest of the app works as usual."><Outside href="https://github.com/notifications" className="main">Open GitHub notifications</Outside><button type="button" className="text" onClick={()=>go({place:'settings',repo:null,kind:'token'})}>What your token can do</button></State>
+   :<>
+    <header><h1>{title}</h1>{sub&&<p>{sub}</p>}</header>
+    {at.place==='home'&&!needs&&!error&&<progress aria-label="Repositories checked" max={progress[1]||1} value={progress[1]?progress[0]:0}/>}
+    <div className="content">
+     {error&&<Notice action="Try again" onAction={again}>{error}</Notice>}
+     {at.place==='home'&&(needs?<>
+      <Rows label="What needs you">{needs.items.map(i=>{const target={place:'home',repo:i.repo,kind:i.kind,number:i.number??i.run},on=shown.repo===i.repo&&shown.kind===i.kind&&shown.number===target.number;return i.alert?<Row key={i.key} mark={i.mark} title={i.title} note={i.note} when={ago(i.at)} href={i.url}/>:<Row key={i.key} mark={i.mark} title={i.title} note={i.note} when={ago(i.at)} chosen={on} onClick={()=>go(target)}/>})}</Rows>
+      {draftLine(needs)&&<p className="soft">{draftLine(needs)}</p>}{coverage(needs)&&<p className="soft">{coverage(needs)}</p>}
+      {needs.well.length>0&&<><h2>Running well</h2><div className="well">{needs.well.slice(0,8).map(r=><a key={r} href={'#repos/'+r}><svg width="20" height="20" viewBox="0 0 28 28" className="mark is-passed" aria-hidden="true"><circle cx="14" cy="14" r="13"/><path d="M8.2 14.4l4 4 7.6-8.6"/></svg>{shortName(r)}</a>)}</div></>}
+     </>:!error&&<div className="ghosts" aria-hidden="true">{[1,2,3,4].map(n=><div key={n} className={'ghost g'+n}><i/><span/><span/></div>)}</div>)}
+     {at.place==='repos'&&<>{field('narrow',search)}
+      <div className="choices" role="group" aria-label="Show">{['All','Public','Private','Archived'].map(f=><button type="button" key={f} className="choice" aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f}</button>)}</div>
+      <button type="button" className="link" onClick={()=>setByName(!byName)}>{byName?'Sorted by name':'Newest first'}</button>
+      <ul className="repos">{found.map(r=><li key={r.id}><button type="button" aria-current={shown.repo===r.full_name||undefined} onClick={()=>go({place:'repos',repo:r.full_name})}><Icon name={r.private?'lock':'repos'}/><span><strong>{r.name}</strong><small>{repoFacts(r)}</small></span><small className="stage">{stageOf(r)??''}</small></button></li>)}</ul>
+      {!found.length&&!loading&&<p className="soft">{query?'No repository matches. Try another word.':'No repositories here. Choose another filter.'}</p>}</>}
+     {at.place==='activity'&&(events===undefined?<p className="soft" role="status">Reading your activity…</p>:events===null?<p className="soft">GitHub did not share your activity.</p>:!events.length?<p className="soft">Nothing happened lately.</p>:<Rows label="Activity">{events.map(e=>{const r=eventRow(e),known=repoNamed(r.repo);return <Row key={e.id} mark="quiet" title={r.title} note={[r.what,shortName(r.repo),ago(r.at)].filter(Boolean).join(' · ')} onClick={r.item?()=>go({place:'activity',...r.item}):known?()=>go({place:'activity',repo:known.full_name}):undefined}/>})}</Rows>)}
+     {at.place==='inbox'&&(inbox===undefined?<p className="soft" role="status">Reading your notifications…</p>:typeof inbox==='number'?<p className="soft">Your inbox did not load. {inbox===429?'GitHub is limiting requests. Wait a few minutes, then try again.':'Try again in a moment.'}</p>:!inbox.length?<p className="soft">New notifications from GitHub appear here.</p>:<Rows label="Notifications">{inbox.map(n=><Row key={n.id} mark={n.unread?'waiting':'quiet'} title={n.subject?.title} note={shortName(n.repository?.full_name??'')+' · '+ago(n.updated_at)}/>)}</Rows>)}
+     {at.place==='settings'&&<div className="settings">
+      <section><h2>Profile</h2><div className="who"><Avatar login={user?.login} size={68}/><span><strong>{user?.login}</strong><small>Picture from GitHub</small></span></div></section>
+      <section><h2>Look</h2><div className="choices" role="group" aria-label="Look">{[['Light','light'],['Dark','dark']].map(([l,v])=><button type="button" key={v} className="choice" aria-pressed={theme===v} onClick={()=>setTheme(v)}>{l}</button>)}</div></section>
+      <section><h2>Privacy</h2><a className="setting" href="#settings/token"><Icon name="lock"/><span><strong>What your token can do</strong><small>It is encrypted on the server. This browser never keeps it.</small></span></a></section>
+      <section><h2>Repositories</h2><label className="setting"><Icon name="repos"/><span><strong>Allow changes</strong><small>{manage?'You can change things on GitHub, if your token and GitHub let you.':'Read only. Nothing on GitHub can be changed from here.'}</small></span><input type="checkbox" role="switch" checked={manage} disabled={busy} onChange={e=>setManage(e.target.checked)}/></label></section>
+      <section><h2>Support</h2><a className="setting" href="https://github.com/GoreeCloud/github-access/issues/new" target="_blank" rel="noreferrer"><Icon name="external"/><span><strong>Report a problem</strong><small>Opens a public page on GitHub. Leave out private details.</small></span></a><button type="button" className="quiet wide-button bad" disabled={busy} onClick={()=>ask({sheet:'token'})}>Disconnect GitHub</button></section></div>}
+    </div></>}
+  </main></div>
+  {open?shown.kind==='token'?<TokenPage {...{may,ends,manage,profile}} busy={mayBusy} error={mayError} back={leave} check={checkToken} change={()=>ask({sheet:'token'})}/>
+   :!shownRepo&&!shown.kind?<section className="panel"><div className="panel-body"><p className="soft" role="status">{loading?'Reading your repositories…':'You cannot open this repository.'}</p><button type="button" className="quiet" onClick={leave}>Back</button></div></section>
+   :shown.kind==='files'&&shownRepo?<FilesPage token={token} repo={shownRepo} back={()=>go({place:shown.place,repo:shown.repo})} profile={profile}/>
+   :shown.kind&&shown.kind!=='files'?<ItemPage {...common} request={request} readLog={(repo,job)=>serverCall(`/api/log/${repo}/${job}`).then(r=>r.lines)} at={shown}/>
+   :shownRepo?<RepoPage {...common} request={request} repo={shownRepo} canManage={canManage} at={shown}/>:null
+  :at.place==='home'&&<aside className="panel empty" aria-hidden="true"/>}
+  <nav className="bar" aria-label="Main">{places.map(([id,short])=><a key={id} href={'#'+id} aria-current={at.place===id?'page':undefined}><Icon name={id} size={24}/>{short}</a>)}</nav>
+  {asked&&<Sheets key={asked.sheet} asked={asked} repo={shownRepo} busy={busy} error={sheetError} close={closeSheet} act={act} create={create}/>}
+ </div>;
 }
 applyTheme(loadTheme());
 createRoot(document.getElementById('root')).render(<App/>);

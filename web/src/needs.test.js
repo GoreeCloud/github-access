@@ -45,6 +45,7 @@ test('loading stays in bounds, reports progress and goes through the server allo
  const asked=[],steps=[],fail=status=>Promise.reject(Object.assign(Error('x'),{status}));
  const request=path=>{
   asked.push(path);
+  if(path.includes('/dependabot/'))return Promise.resolve([]);
   const q=new URL(path,'https://x').searchParams.get('q');
   if(q)return q.includes('draft:true')?Promise.resolve({total_count:133,items:[pull('a/r9',90)]}):q.includes('draft:false')?Promise.resolve({total_count:2,items:[pull('a/r0',7),pull('a/r1',8)]}):q.includes('success')?Promise.resolve({total_count:1,items:[pull('a/r0',7)]}):fail(403);
   const repo=path.split('/')[3];
@@ -59,6 +60,15 @@ test('loading stays in bounds, reports progress and goes through the server allo
  assert.equal(n.items[1].note,'r0 #7 · checks passed');
  for(const path of asked)assert.ok(allowedPath(path,'GET'),path);
  await assert.rejects(loadNeeds(path=>path.startsWith('/search')?fail(403):fail(401),'a',repos),e=>e.status===401);
+});
+test('alerts are read only when the token allows them',async()=>{
+ const alert={number:1,created_at:'2026-12-24T10:00:00Z',security_advisory:{summary:'Uses all memory',severity:'high'}},repos=Array.from({length:9},(_,i)=>({full_name:'a/r'+i,default_branch:'main'}));
+ const run=async answer=>{const asked=[];const n=await loadNeeds(path=>{if(path.startsWith('/search'))return Promise.resolve({total_count:0,items:[]});if(!path.includes('/dependabot/'))return Promise.resolve({workflow_runs:[]});asked.push(path);assert.ok(allowedPath(path,'GET'),path);return answer(path)},'a',repos);return [n,asked.length]};
+ const no=reason=>Promise.reject(Object.assign(Error('x'),{status:403,reason}));
+ const [refused,once]=await run(()=>no('Resource not accessible by personal access token'));
+ assert.deepEqual([headline(refused),once],['Nothing needs you',1]);
+ const [open,all]=await run(p=>p.includes('/r1/')?Promise.resolve([alert]):p.includes('/r0/')?no('Dependabot alerts are disabled for this repository.'):Promise.resolve([]));
+ assert.deepEqual([all,headline(open),summary(open),open.items[0].note],[9,'One thing needs you','One alert','r1 · high · no fix yet']);
 });
 test('requests are encoded and scoped',()=>{
  assert.ok(decodeURIComponent(pullsQuery('GoreeCloud','failure')).includes('user:GoreeCloud is:open is:pr archived:false status:failure&'));
