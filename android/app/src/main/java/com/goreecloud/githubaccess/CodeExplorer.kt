@@ -1,17 +1,7 @@
 package com.goreecloud.githubaccess
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
@@ -32,34 +22,17 @@ import kotlinx.coroutines.CancellationException
   loading=true;error="";result=null
   try{result=withContext(Dispatchers.IO){GitHubApi(token).browse(repo,parts,sha)}}catch(e:CancellationException){throw e}catch(e:Exception){error=e.message?:"Unable to load files"}finally{loading=false}
  }
- AlertDialog(onDismissRequest=close,title={Text("Files")},text={
-  Column(Modifier.heightIn(max=480.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
-   Text("Read-only snapshot · "+branch+" · "+sha.take(7),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-   Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-    OutlinedButton(onClick={parts=parts.dropLast(1)},enabled=parts.isNotEmpty()&&!loading){Glyph(R.drawable.gc_arrow_left,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Up")}
-    OutlinedButton(onClick={parts=emptyList();attempt++},enabled=!loading){Glyph(R.drawable.gc_sync,modifier=Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("Refresh")}
-   }
-   Text("/"+parts.joinToString("/"),fontSize=12.sp)
-   if(loading){LinearProgressIndicator(Modifier.fillMaxWidth());Text("Loading files…")}
-   if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
-   when(val current=result){
-    is BrowseResult.Directory->{
-     if(current.entries.isEmpty())Text("Empty directory.")
-     LazyColumn(Modifier.weight(1f,fill=false)){items(current.entries){entry->
-      TextButton(onClick={parts=parts+entry.name},enabled=!loading&&entry.type in listOf("dir","file"),modifier=Modifier.fillMaxWidth()){
-       Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Glyph(if(entry.type=="dir")R.drawable.gc_folder else R.drawable.gc_file);Column(Modifier.weight(1f)){Text(entry.name);Text(if(entry.type=="file")entry.size.toString()+" B" else entry.type,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};Glyph(R.drawable.gc_chevron_right,modifier=Modifier.size(18.dp))}
-      };HorizontalDivider()
-     }}
-    }
-    is BrowseResult.File->{
-     val lines=remember(current){current.text.lineSequence().take(5001).toList()}
-     if(lines.size>5000)Text("Preview limited to first 5,000 lines.")
-     LazyColumn(Modifier.weight(1f,fill=false)){items(minOf(lines.size,5000)){i->
-      Text((i+1).toString().padStart(4)+"  "+lines[i],fontFamily=FontFamily.Monospace,fontSize=12.sp,softWrap=false,modifier=Modifier.horizontalScroll(rememberScrollState()).padding(vertical=2.dp))
-     }}
-    }
-    null->{}
-   }
+ androidx.activity.compose.BackHandler{if(parts.isEmpty())close() else parts=parts.dropLast(1)}
+ val current=result
+ val lines=remember(current){(current as? BrowseResult.File)?.text?.lineSequence()?.take(5001)?.toList()}
+ FilesScreen(if(parts.isEmpty())"Files" else parts.last(),(listOf(repo.substringAfter('/'))+parts).joinToString(" / ")+" · "+branch+if(sha.isEmpty())"" else " · "+sha.take(7),parts.isNotEmpty(),loading,error,close,{parts=parts.dropLast(1)},{parts=emptyList();attempt++}){
+  if(current is BrowseResult.Directory){
+   if(current.entries.isEmpty())item{Note("This folder is empty.")}
+   items(current.entries){entry->FileRow(entry,!loading&&entry.type in listOf("dir","file")){parts=parts+entry.name}}
   }
- },confirmButton={TextButton(onClick=close){Text("Back to repository")}})
+  if(lines!=null){
+   if(lines.size>5000)item{Note("Only the first 5,000 lines are shown.")}
+   items(minOf(lines.size,5000)){i->CodeLine(i+1,lines[i])}
+  }
+ }
 }

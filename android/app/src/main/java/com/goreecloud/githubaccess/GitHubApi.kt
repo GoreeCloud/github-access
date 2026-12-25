@@ -26,7 +26,8 @@ internal fun inspectionPaths(name:String):List<String> {
  val path=repoPath(name)
  return listOf(path+"/branches?per_page=20",path+"/commits?per_page=10",path+"/actions/runs?per_page=10")
 }
-internal data class RepoInspection(val branches:List<JSONObject>?,val commits:List<JSONObject>?,val runs:List<JSONObject>?)
+internal data class RepoInspection(val branches:List<JSONObject>?,val commits:List<JSONObject>?,val runs:List<JSONObject>?,val pulls:List<JSONObject>?=null)
+internal fun pullsPath(name:String)=repoPath(name)+"/pulls?state=open&sort=updated&direction=desc&per_page=30"
 internal const val FILE_LIMIT=128*1024
 internal fun encodeSegment(value:String)=URLEncoder.encode(value, "UTF-8").replace("+","%20")
 internal fun contentPath(name:String,parts:List<String>,sha:String):String{
@@ -69,7 +70,16 @@ internal fun repositorySearchError(status:Int)=when(status){
  else->"GitHub search failed. Check your connection and try again."
 }
 internal class GitHubHttpException(val status:Int):Exception("GitHub request failed ("+status+"). Check permissions and rate limits.")
-internal class GitHubApi(private val token:String,private val allowWrites:Boolean=false) {
+internal class GitHubApi(private val token:String,private val allowWrites:Boolean=false):NeedsSource {
+ override fun openPulls(account:String,status:String?):PullSearch{
+  val found=JSONObject(request(openPullsPath(account,status)))
+  val items=found.getJSONArray("items")
+  return PullSearch(List(items.length()){items.getJSONObject(it)},found.getInt("total_count"),found.optBoolean("incomplete_results"))
+ }
+ override fun defaultBranchRuns(repo:String,branch:String):List<JSONObject>{
+  val runs=JSONObject(request(defaultBranchRunsPath(repo,branch))).getJSONArray("workflow_runs")
+  return List(runs.length()){runs.getJSONObject(it)}
+ }
  private fun request(path:String, method:String="GET", body:JSONObject?=null):String {
   if(method!="GET")requireWrite(allowWrites)
   require(path.startsWith("/") && !path.startsWith("//") && !path.contains('\\'))
@@ -121,7 +131,8 @@ internal class GitHubApi(private val token:String,private val allowWrites:Boolea
   return RepoInspection(
    runCatching{list(paths[0])}.getOrNull(),
    runCatching{list(paths[1])}.getOrNull(),
-   runCatching{val arr=JSONObject(request(paths[2])).getJSONArray("workflow_runs");List(arr.length()){arr.getJSONObject(it)}}.getOrNull()
+   runCatching{val arr=JSONObject(request(paths[2])).getJSONArray("workflow_runs");List(arr.length()){arr.getJSONObject(it)}}.getOrNull(),
+   runCatching{list(pullsPath(name))}.getOrNull()
   )
  }
  fun snapshot(name:String,branch:String):String{

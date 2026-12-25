@@ -1,0 +1,102 @@
+package com.goreecloud.githubaccess
+
+import java.net.URLDecoder
+import java.time.Instant
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class NeedsYouTest {
+    private val now = Instant.parse("2026-12-24T14:00:00Z")
+
+    private fun run(name: String, workflow: Long, conclusion: String, at: String) = JSONObject()
+        .put("name", name).put("workflow_id", workflow).put("conclusion", conclusion).put("created_at", at).put("html_url", "https://github.com/a/b/actions/runs/1")
+
+    private fun pull(repo: String, number: Int, draft: Boolean = false) = JSONObject()
+        .put("repository_url", "https://api.github.com/repos/$repo").put("number", number).put("title", "Change $number")
+        .put("draft", draft).put("updated_at", "2026-12-24T12:00:00Z").put("html_url", "https://github.com/$repo/pull/$number")
+
+    @Test fun onlyTheNewestRunOfEachWorkflowCounts() {
+        val fixed = repoHealth("a/b", "main", listOf(run("CI", 1, "failure", "2026-12-23T10:00:00Z"), run("CI", 1, "success", "2026-12-24T10:00:00Z")))
+        assertTrue(fixed.failed.isEmpty())
+        assertTrue(fixed.anyPassed)
+        val broken = repoHealth("a/b", "main", listOf(run("CI", 1, "success", "2026-12-24T10:00:00Z"), run("Nightly build", 2, "timed_out", "2026-12-24T11:00:00Z")))
+        assertEquals(listOf("Nightly build failed"), broken.failed.map { it.title })
+        assertFalse(repoHealth("a/b", "main", listOf(run("CI", 1, "cancelled", "2026-12-24T10:00:00Z"))).anyPassed)
+    }
+
+    @Test fun checksAreNeverGuessed() {
+        assertEquals("b #3", pullItem(pull("a/b", 3), null, null).note)
+        assertEquals("b #3 · checks passed · draft", pullItem(pull("a/b", 3, true), setOf("a/b#3"), emptySet()).note)
+        val failed = pullItem(pull("A/B", 3), emptySet(), setOf("a/b#3"))
+        assertEquals(Mark.FAILED, failed.mark)
+        assertEquals("B #3 · checks failed", failed.note)
+    }
+
+    @Test fun wordingMatchesTheCounts() {
+        fun needs(failed: Int, waiting: Int, checked: Int = 2, pulls: Boolean = true) = NeedsYou(
+            List(failed) { WaitingItem(Mark.FAILED, "x", "a/b", null, "", "", "") } + List(waiting) { WaitingItem(Mark.WAITING, "x", "a/b", 1, "", "", "") },
+            emptyList(), checked, 2, pulls, false,
+        )
+        assertEquals("Four things need you", needs(1, 3).headline())
+        assertEquals("One failed check, three pull requests", needs(1, 3).summary())
+        assertEquals("One thing needs you", needs(0, 1).headline())
+        assertEquals("12 things need you", needs(2, 10).headline())
+        assertEquals("Nothing needs you", needs(0, 0).headline())
+        assertNull(needs(0, 0).coverage())
+    }
+
+    @Test fun missingAnswersAreSaidAndNeverCalledQuiet() {
+        val partial = assembleNeeds(null, false, listOf(RepoHealth("a/b", emptyList(), true), null), 2)
+        assertEquals("Nothing found so far", partial.headline())
+        assertEquals("Checks were read for 1 of 2 repositories. Pull requests could not be read.", partial.coverage())
+        assertEquals(listOf("a/b"), partial.well)
+    }
+
+    @Test fun loadsInBoundsAndReportsProgress() = runBlocking {
+        val seen = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val steps = mutableListOf<Pair<Int, Int>>()
+        val source = object : NeedsSource {
+            override fun openPulls(account: String, status: String?) = when (status) {
+                null -> PullSearch(listOf(pull("a/r0", 7), pull("a/r1", 8)), 2, false)
+                "success" -> PullSearch(listOf(pull("a/r0", 7)), 1, false)
+                else -> error("denied")
+            }
+
+            override fun defaultBranchRuns(repo: String, branch: String): List<JSONObject> {
+                seen += repo
+                if (repo == "a/r3") throw GitHubHttpException(403)
+                return listOf(run("CI", 1, if (repo == "a/r2") "failure" else "success", "2026-12-24T10:00:00Z"))
+            }
+        }
+        val needs = loadNeeds(source, "a", List(40) { "a/r$it" to "main" }) { done, all -> steps += done to all }
+        assertEquals(NEEDS_REPO_LIMIT, seen.size)
+        assertEquals(0 to 30, steps.first())
+        assertEquals(30 to 30, steps.last())
+        assertEquals(40, needs.eligibleRepos)
+        assertEquals(29, needs.checkedRepos)
+        assertFalse(needs.complete)
+        assertEquals(listOf("CI failed", "Change 7", "Change 8"), needs.items.map { it.title })
+        assertEquals("r0 #7 · checks passed", needs.items[1].note)
+    }
+
+    @Test fun requestsAreEncodedAndScoped() {
+        val path = openPullsPath("GoreeCloud", "failure")
+        assertEquals("user:GoreeCloud is:open is:pr archived:false status:failure", URLDecoder.decode(path.substringAfter("q=").substringBefore("&"), "UTF-8"))
+        assertThrows(IllegalArgumentException::class.java) { openPullsPath("a b") }
+        assertThrows(IllegalArgumentException::class.java) { openPullsPath("a", "pending") }
+        assertEquals("/repos/a/b/actions/runs?branch=feature%2Fx%26y&status=completed&per_page=20", defaultBranchRunsPath("a/b", "feature/x&y"))
+        assertThrows(IllegalArgumentException::class.java) { defaultBranchRunsPath("a/b/c", "main") }
+        assertThrows(IllegalArgumentException::class.java) { repoOfIssue(JSONObject().put("repository_url", "https://evil.example/repos/a/b")) }
+    }
+
+    @Test fun agesReadNaturally() {
+        assertEquals("just now", ago("2026-12-24T13:59:40Z", now))
+        assertEquals("20 min ago", ago("2026-12-24T13:40:00Z", now))
+        assertEquals("1 hr ago", ago("2026-12-24T12:50:00Z", now))
+        assertEquals("yesterday", ago("2026-12-23T10:00:00Z", now))
+        assertEquals("19 days ago", ago("2026-12-05T10:00:00Z", now))
+        assertEquals("Time unknown", ago("bad", now))
+    }
+}

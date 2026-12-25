@@ -10,14 +10,22 @@ android {
   minSdk = 26
   targetSdk = 35
   testInstrumentationRunner = "com.goreecloud.githubaccess.SessionStoreInstrumentation"
-  versionCode = 13
-  versionName = "0.1.12-dev"
+  versionCode = 14
+  versionName = "0.2.0-dev"
  }
  compileOptions {
   sourceCompatibility = JavaVersion.VERSION_17
   targetCompatibility = JavaVersion.VERSION_17
  }
  buildFeatures { compose = true }
+ buildTypes {
+  // A second app beside the real one: every screen with made-up data, no network permission. For pictures only.
+  create("preview") {
+   initWith(getByName("debug"))
+   applicationIdSuffix = ".preview"
+   matchingFallbacks += "debug"
+  }
+ }
 }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
