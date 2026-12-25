@@ -1,27 +1,31 @@
 # GoreeCloud GitHub Access
 
-**Internal document revision:** rev.4  
-**Last edited:** 2026-12-25T13:55:19-06:00
+**Internal document revision:** rev.5  
+**Last edited:** 2026-12-25T14:13:07-06:00
 
-An independent developer-preview GitHub management client for native Android and a self-hosted browser application. It opens on what needs you now: failed checks and open pull requests across your repositories. Android has the blue design approved on December 24, 2026; the web application still has the earlier look. It is not an official GitHub product.
+An independent developer-preview GitHub management client for native Android and a self-hosted browser application. It opens on what needs you now: failed checks and open pull requests across your repositories. Android and web have the blue design approved on December 24 and 25, 2026, and follow the same rules. It is not an official GitHub product.
 
 ## Current capabilities
 
 - Read the authenticated user and accessible public/private repositories with pagination; web searches names/descriptions locally; Android queries GitHub’s authenticated repository search API.
 - Recent account events and notifications where token permissions allow them.
-- Android Home checks at most 100 owned repositories and lists at most 100 open pull requests that are not drafts. It gives the number of drafts, says how many repositories it checked, and never shows an unknown result as passed.
-- Read-only repository details: default branch, first 20 branches, latest 10 commits and latest 10 Actions runs, and on Android the first 30 open pull requests. Sections report unavailable permissions independently.
+- Home checks at most 100 owned repositories and lists at most 100 open pull requests that are not drafts. It gives the number of drafts, says how many repositories it checked, and never shows an unknown result as passed.
+- Read-only repository details: default branch, first 20 branches, latest 10 commits and latest 10 Actions runs, the first 30 open pull requests, the first 50 open issues and the first 20 releases. Sections report unavailable permissions independently.
 - Read-only default-branch file explorer pinned to a commit SHA, folder navigation and plain-text line-numbered preview (128 KiB, first 5,000 lines; no raw URL, submodule traversal, edits or script execution).
 - Repository management is enabled by default after sign-in. Settings retains a read-only toggle; the API client rejects writes when disabled. GitHub permissions, typed deletion confirmation and fresh identity checks remain mandatory.
 - A repository shows its description, license, newest release and stage. The stage is a public topic: `stage-planning`, `stage-development`, `stage-alpha`, `stage-beta`, `stage-candidate`, `stage-stable` or `stage-anchor`. Without exactly one of them the app says "Not set" and never guesses.
-- Android can merge, comment on, close and reopen pull requests, write and close issues, run failed jobs again and set the stage. Each change asks first, reads the repository and the target again, sends the exact commit when merging, and is refused in read-only mode or without the permission. GitHub's own rules always apply.
-- Open issue counts for repositories owned by the signed-in user, and open pull request counts on web. A count that GitHub does not give is left out or shown as a dash, never made up.
+- Both apps can merge, comment on, close and reopen pull requests, write and close issues, run failed jobs again and set the stage. Each change asks first, reads the repository and the target again, sends the exact commit when merging, and is refused in read-only mode or without the permission. GitHub's own rules always apply.
+- Open issue counts for repositories owned by the signed-in user, A count that GitHub does not give is left out or shown as a dash, never made up.
 - Create personal repositories, defaulting to private. Administrative deletion requires exact full repository-name confirmation, a fresh matching GitHub repository ID/name and administrative permission. Web archiving also checks identity and permission. These checks reduce stale-target risk but are not atomic with the mutation; concurrent rename or replacement remains possible. A successful mutation followed by a failed refresh clears the stale list and requires reconnection.
 - Android uses Kotlin and native Jetpack Compose, not a WebView; web uses React.
 
 ## Product identity
 
 The icon is an access pass with a yellow check, chosen by the founder on December 24, 2026. Source: [GoreeCloud/brand-assets](https://github.com/GoreeCloud/brand-assets/tree/24754f852e02e7c2136594503273126f3f53f062/products/github-access). The pinned SVG is copied byte-for-byte to web/public/favicon.svg. The Android launcher, one-color, in-app and start-screen icons are made from it by scripts/verify-brand.mjs: run it to check them, or with --write to make them again from a newly approved source. No GitHub logo is used. A trademark check is still to be done, and the source license grants no third-party brand rights.
+
+### Web server
+
+The browser talks only to its own server. `session.mjs` passes on a fixed list of reads. `actions.mjs` makes the changes: merge, comment, close or open, new issue, run again and stage. It reads the repository and the target again before each one and refuses everything else. Files under `/assets/` may be kept by the browser because their names change with their content; nothing else is.
 
 ## Development
 
@@ -49,13 +53,13 @@ If the server cannot read a saved web session, for example because `GCA_SESSION_
 
 ## Limitations and acceptance
 
-GitHub App/OAuth sign-in, real-account persistent sign-in acceptance, organization creation, workflow controls, code editing, code reviews, issue and pull request pages on web, Android archiving, real-account mutation acceptance, production deployment and signed release remain pending. Activity/notification previews show bounded recent results. Dashboard counts are scoped to the account's owned repositories and may be incomplete due to GitHub search visibility. Full GoreeCloud UI/Mesh/Identity/GoreeShield/Wardveil integration requires qualification; this is an original implementation of the founder-approved visual direction, not a claim of MIPS compliance.
+GitHub App/OAuth sign-in, real-account persistent sign-in acceptance, organization creation, workflow controls, code editing, code reviews, Android archiving, real-account mutation acceptance, production deployment and signed release remain pending. Activity/notification previews show bounded recent results. Dashboard counts are scoped to the account's owned repositories and may be incomplete due to GitHub search visibility. Full GoreeCloud UI/Mesh/Identity/GoreeShield/Wardveil integration requires qualification; this is an original implementation of the founder-approved visual direction, not a claim of MIPS compliance.
 
 Source license: [AGPL-3.0](LICENSE). React, Vite, AndroidX, Kotlin, Gradle and their dependencies remain independently licensed third-party components. GitHub names and marks belong to their respective owners. No third-party GitHub UI code or brand artwork is bundled.
 
 ### Appearance
 
-Light is the default on web and Android. Settings offers Dark, with only the appearance preference saved locally. Android uses the approved blue palette, and a unit test checks its contrast in both looks. Web colors are still mapped from GoreeCloud/gc-ui 605bfb29ae6c83ecc75896b0abcda330fe193401 (alpha, provisional palette). Switching appearance does not reset authentication or repository data.
+Light is the default on web and Android. Settings offers Dark, with only the appearance preference saved locally. Android uses the approved blue palette, and a unit test checks its contrast in both looks. The web uses the same palette, with its own contrast test. Switching appearance does not reset authentication or repository data.
 
 ### Android screen capture
 

@@ -1,15 +1,13 @@
 # GitHub Access — Planned features
 
-**Internal document revision:** rev.4  
-**Last edited:** 2026-12-25T13:55:19-06:00
+**Internal document revision:** rev.5  
+**Last edited:** 2026-12-25T14:13:07-06:00
 
 Nothing here is implemented on `main`. Order is by priority.
 
 | Priority | Capability | Accepted when |
 | --- | --- | --- |
-| 1 | The finished interface on web, without card layouts | The real screens match the drawings approved on December 24, 2026, in Light and Dark |
 | 1 | Sign in with GoreeCloud Identity before GitHub is connected, on web and Android | Every person who must be refused is refused in a test, and there is a tested way back |
-| 2 | The repository, pull request, issue and check pages on web | The same rules and limits as on Android, and the server allows only the requests they need |
 | 3 | Workflow count on web | Coverage is stated and a failure is never shown as zero |
 | 4 | Bug reporting inside Settings > Support, instead of only a link to GitHub | A report can be previewed and sent only when the person confirms, with no token or private data |
 | 5 | Cancel a running workflow | Off in read-only mode, confirmed first, refused without permission |
