@@ -49,6 +49,7 @@ class ScreensTest {
     @Test fun totalsSayWhenTheyAreNotComplete() {
         assertNull(activityTotals(null, WorkflowOverview(null, 0, 2, 2, false)))
         assertEquals("7 workflow runs in 7 days · 1 open issue", activityTotals(1, WorkflowOverview(7, 2, 2, 2, false)))
+        assertEquals("1,367 workflow runs in 7 days · 1,061 open issues", activityTotals(1061, WorkflowOverview(1367, 2, 2, 2, false)))
         assertEquals("7 workflow runs in 7 days (1 of 2 repositories)", activityTotals(null, WorkflowOverview(7, 1, 2, 2, false)))
     }
 
@@ -56,6 +57,13 @@ class ScreensTest {
         assertFalse(isStale(0, STALE_AFTER_MS * 5))
         assertFalse(isStale(1000, 1000 + STALE_AFTER_MS - 1))
         assertTrue(isStale(1000, 1000 + STALE_AFTER_MS))
+    }
+
+    @Test fun eventsWithoutATitleStillHaveTheirNumber() {
+        assertEquals(" #46", eventNumber(JSONObject().put("number", 46)))
+        assertEquals(" #7", eventNumber(JSONObject().put("issue", JSONObject().put("number", 7))))
+        assertEquals("", eventNumber(JSONObject()))
+        assertEquals("", eventNumber(null))
     }
 
     @Test fun sizesReadNaturally() {

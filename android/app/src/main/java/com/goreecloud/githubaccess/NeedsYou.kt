@@ -2,6 +2,7 @@ package com.goreecloud.githubaccess
 
 import java.time.Duration
 import java.time.Instant
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -9,9 +10,10 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import org.json.JSONObject
 
-/** What waits for the owner: failed checks on default branches, and open pull requests. */
-internal const val NEEDS_REPO_LIMIT = 30
-internal const val NEEDS_PULL_LIMIT = 50
+/** What waits for the owner: failed checks on default branches, and open pull requests that are ready. A draft is still being worked on. */
+internal const val NEEDS_REPO_LIMIT = 100
+internal const val NEEDS_PULL_LIMIT = 100
+private const val AT_ONCE = 8
 
 internal enum class Mark { FAILED, WAITING, PASSED, QUIET }
 
@@ -36,16 +38,21 @@ internal data class NeedsYou(
     val morePulls: Boolean,
     /** Only the pull requests that GitHub gave a result for. A missing one is unknown, not passed. */
     val checks: Map<String, Boolean> = emptyMap(),
+    /** Ready pull requests that GitHub counted but that are not in the list. */
+    val unlistedPulls: Int = 0,
+    /** Null when GitHub did not say. */
+    val drafts: Int? = null,
 ) {
     val complete: Boolean get() = pullsKnown && !morePulls && checkedRepos == eligibleRepos
     val failures: Int get() = items.count { it.mark == Mark.FAILED }
-    val waiting: Int get() = items.count { it.mark == Mark.WAITING }
+    val waiting: Int get() = items.count { it.mark == Mark.WAITING } + unlistedPulls
+    val total: Int get() = items.size + unlistedPulls
 
     fun headline(): String = when {
         items.isEmpty() && complete -> "Nothing needs you"
         items.isEmpty() -> "Nothing found so far"
-        items.size == 1 -> "One thing needs you"
-        else -> numberWord(items.size) + " things need you"
+        total == 1 -> "One thing needs you"
+        else -> numberWord(total) + " things need you"
     }
 
     fun summary(): String {
@@ -53,9 +60,11 @@ internal data class NeedsYou(
             if (failures > 0) add(if (failures == 1) "one failed check" else numberWord(failures).lowercase() + " failed checks")
             if (waiting > 0) add(if (waiting == 1) "one pull request" else numberWord(waiting).lowercase() + " pull requests")
         }
-        if (parts.isEmpty()) return if (complete) "All checks passed. No pull requests are waiting." else "Not everything could be checked."
+        if (parts.isEmpty()) return if (complete) "All checks passed. " + (draftLine() ?: "No pull requests are waiting.") else "Not everything could be checked."
         return parts.joinToString(", ").replaceFirstChar { it.uppercase() }
     }
+
+    fun draftLine(): String? = drafts?.takeIf { it > 0 }?.let { if (it == 1) "One draft is still being worked on." else numberWord(it) + " drafts are still being worked on." }
 
     /** Said out loud whenever the answer is not the whole answer. */
     fun coverage(): String? {
@@ -70,7 +79,8 @@ internal data class NeedsYou(
 }
 
 private val words = listOf("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten")
-internal fun numberWord(value: Int): String = words.getOrNull(value) ?: value.toString()
+internal fun numberWord(value: Int): String = words.getOrNull(value) ?: grouped(value)
+internal fun grouped(value: Int): String = String.format(Locale.US, "%,d", value)
 
 internal fun ago(raw: String, now: Instant = Instant.now()): String {
     val then = runCatching { Instant.parse(raw) }.getOrNull() ?: return "Time unknown"
@@ -88,10 +98,15 @@ private fun login(value: String): String {
     return value
 }
 
-internal fun openPullsPath(account: String, status: String? = null): String {
-    require(status == null || status in listOf("success", "failure")) { "Invalid status" }
-    val query = "user:${login(account)} is:open is:pr archived:false" + if (status == null) "" else " status:$status"
-    return "/search/issues?q=" + encodeSegment(query) + "&sort=updated&per_page=" + (if (status == null) NEEDS_PULL_LIMIT else 100)
+/** which: null for pull requests that are ready, "draft" to count drafts, "success" or "failure" for the result of the checks. */
+internal fun openPullsPath(account: String, which: String? = null): String {
+    val query = "user:${login(account)} is:open is:pr archived:false" + when (which) {
+        null -> " draft:false"
+        "draft" -> " draft:true"
+        "success", "failure" -> " status:$which"
+        else -> throw IllegalArgumentException("Invalid filter")
+    }
+    return "/search/issues?q=" + encodeSegment(query) + "&sort=updated&per_page=" + (if (which == "draft") 1 else NEEDS_PULL_LIMIT)
 }
 
 internal fun defaultBranchRunsPath(repo: String, branch: String): String {
@@ -180,9 +195,10 @@ internal suspend fun loadNeeds(
     val open = async(Dispatchers.IO) { orNull { api.openPulls(account, null) } }
     val passed = async(Dispatchers.IO) { orNull { api.openPulls(account, "success") } }
     val broken = async(Dispatchers.IO) { orNull { api.openPulls(account, "failure") } }
+    val drafts = async(Dispatchers.IO) { orNull { api.openPulls(account, "draft").takeUnless { it.incomplete }?.total } }
     val health = mutableListOf<RepoHealth?>()
-    // Four at a time, so that a refresh stays well inside GitHub's limits.
-    for (batch in chosen.chunked(4)) {
+    // A few at a time, so that a refresh stays well inside GitHub's limits.
+    for (batch in chosen.chunked(AT_ONCE)) {
         health += batch.map { (repo, branch) ->
             async(Dispatchers.IO) { orNull { repoHealth(repo, branch, api.defaultBranchRuns(repo, branch)) } }
         }.awaitAll()
@@ -197,12 +213,16 @@ internal suspend fun loadNeeds(
         morePulls = found != null && (found.incomplete || found.total > found.items.size),
         health = health,
         eligible = repos.distinctBy { it.first }.size,
-    ).copy(checks = passedKeys.orEmpty().associateWith { true } + brokenKeys.orEmpty().associateWith { false })
+    ).copy(
+        checks = passedKeys.orEmpty().associateWith { true } + brokenKeys.orEmpty().associateWith { false },
+        unlistedPulls = found?.let { (it.total - it.items.size).coerceAtLeast(0) } ?: 0,
+        drafts = drafts.await(),
+    )
 }
 
 internal data class PullSearch(val items: List<JSONObject>, val total: Int, val incomplete: Boolean)
 
 internal interface NeedsSource {
-    fun openPulls(account: String, status: String?): PullSearch
+    fun openPulls(account: String, which: String?): PullSearch
     fun defaultBranchRuns(repo: String, branch: String): List<JSONObject>
 }

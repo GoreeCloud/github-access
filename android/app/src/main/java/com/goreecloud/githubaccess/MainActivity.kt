@@ -62,7 +62,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             var appearance by remember { mutableStateOf(normalizedAppearance(look.getString("mode", null))) }
             var paleTop by remember { mutableStateOf(false) }
-            SideEffect { styleBars(appearance == "dark", paleTop) }
+            // Read here, not only inside the effect, or a change would not reach the bars.
+            val dark = appearance == "dark"
+            val pale = paleTop
+            SideEffect { styleBars(dark, pale) }
             BlueTheme(appearance) {
                 GitHubAccess(
                     appearance = appearance,
@@ -417,8 +420,8 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
 }
 
 internal fun activityTotals(issues: Int?, runs: WorkflowOverview?): String? = listOfNotNull(
-    runs?.total?.let { "$it workflow runs in 7 days" + if (runs.complete) "" else " (${runs.checked} of ${runs.eligible} repositories)" },
-    issues?.let { if (it == 1) "1 open issue" else "$it open issues" },
+    runs?.total?.let { grouped(it) + " workflow runs in 7 days" + if (runs.complete) "" else " (${runs.checked} of ${runs.eligible} repositories)" },
+    issues?.let { if (it == 1) "1 open issue" else grouped(it) + " open issues" },
 ).joinToString(" · ").ifBlank { null }
 
 @Composable

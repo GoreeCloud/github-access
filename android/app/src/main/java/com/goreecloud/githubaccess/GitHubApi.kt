@@ -71,8 +71,8 @@ internal fun repositorySearchError(status:Int)=when(status){
 }
 internal class GitHubHttpException(val status:Int):Exception("GitHub request failed ("+status+"). Check permissions and rate limits.")
 internal class GitHubApi(private val token:String,private val allowWrites:Boolean=false):NeedsSource {
- override fun openPulls(account:String,status:String?):PullSearch{
-  val found=JSONObject(request(openPullsPath(account,status)))
+ override fun openPulls(account:String,which:String?):PullSearch{
+  val found=JSONObject(request(openPullsPath(account,which)))
   val items=found.getJSONArray("items")
   return PullSearch(List(items.length()){items.getJSONObject(it)},found.getInt("total_count"),found.optBoolean("incomplete_results"))
  }

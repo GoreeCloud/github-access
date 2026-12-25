@@ -92,7 +92,7 @@ private fun Sample(screen: String, mode: String) {
         "settings" -> Tabs("Settings") { SettingsScreen(SettingsView("GoreeCloud", null, false, false, "", mode, false, true, false, "preview"), nothing, it) }
         "loading" -> Tabs("Home") { HomeScreen(null, 12 to 30, null, it, {}, {}, {}, {}, {}) }
         "quiet" -> Tabs("Home") { HomeScreen(NeedsYou(emptyList(), listOf("a/mesh"), 30, 30, true, false), 30 to 30, null, it, {}, {}, {}, {}, {}) }
-        "partial" -> Tabs("Home") { HomeScreen(sampleNeeds.copy(checkedRepos = 27, eligibleRepos = 46, items = sampleNeeds.items.take(2)), 30 to 30, "No connection. This may be out of date.", it, {}, {}, {}, {}, {}) }
+        "partial" -> Tabs("Home") { HomeScreen(sampleNeeds.copy(checkedRepos = 27, eligibleRepos = 46, items = sampleNeeds.items.take(2), unlistedPulls = 151, morePulls = true, drafts = 1330), 30 to 30, "No connection. This may be out of date.", it, {}, {}, {}, {}, {}) }
         else -> Tabs("Home") { HomeScreen(sampleNeeds, 30 to 30, null, it, {}, {}, {}, {}, {}) }
     }
 }
