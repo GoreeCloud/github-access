@@ -61,6 +61,26 @@ class NeedsYouTest {
         assertEquals("All checks passed. One draft is still being worked on.", quiet.summary())
     }
 
+    @Test fun alertsAreReadOnlyWhenTheTokenAllowsThem() = runBlocking {
+        val alert = JSONObject().put("created_at", "2026-12-24T10:00:00Z").put("html_url", "https://github.com/a/r1/security/dependabot/1").put("security_advisory", JSONObject().put("summary", "Uses all memory").put("severity", "high"))
+        class Source(val answer: (String) -> List<JSONObject>) : NeedsSource {
+            val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+            override fun openPulls(account: String, which: String?) = PullSearch(emptyList(), 0, false)
+            override fun defaultBranchRuns(repo: String, branch: String) = emptyList<JSONObject>()
+            override fun alerts(repo: String): List<JSONObject> { asked += repo; return answer(repo) }
+        }
+        val repos = List(9) { "a/r$it" to "main" }
+        val refused = Source { throw GitHubHttpException(403, "Resource not accessible by personal access token") }
+        assertEquals("Nothing needs you", loadNeeds(refused, "a", repos) { _, _ -> }.headline())
+        assertEquals(1, refused.asked.size)
+        val open = Source { if (it == "a/r1") listOf(alert) else if (it == "a/r0") throw GitHubHttpException(403, "Dependabot alerts are disabled for this repository.") else emptyList() }
+        val needs = loadNeeds(open, "a", repos) { _, _ -> }
+        assertEquals(9, open.asked.size)
+        assertEquals("One thing needs you", needs.headline())
+        assertEquals("One alert", needs.summary())
+        assertEquals("r1 · high · no fix yet", needs.items.single().note)
+    }
+
     @Test fun missingAnswersAreSaidAndNeverCalledQuiet() {
         val partial = assembleNeeds(null, false, listOf(RepoHealth("a/b", emptyList(), true), null), 2)
         assertEquals("Nothing found so far", partial.headline())

@@ -98,6 +98,19 @@ private fun DrawScope.pass(d: Float, ground: Color, strap: Color, card: Color, i
     }
 }
 
+@Composable
+internal fun LockMark(size: Dp, modifier: Modifier = Modifier) = Canvas(modifier.size(size)) {
+    val k = this.size.width / 28f
+    scale(k, k, Offset.Zero) {
+        val brown = Color(0xFF2B1200)
+        drawCircle(Color(0xFFFF9A4D), 13f, Offset(14f, 14f))
+        drawRoundRect(brown, Offset(8.5f, 12.5f), Size(11f, 8f), CornerRadius(2f))
+        drawArc(brown, 180f, 180f, false, Offset(10.8f, 7.1f), Size(6.4f, 6.4f), style = Stroke(2f))
+        drawLine(brown, Offset(10.8f, 10.3f), Offset(10.8f, 13f), 2f)
+        drawLine(brown, Offset(17.2f, 10.3f), Offset(17.2f, 13f), 2f)
+    }
+}
+
 /** Shape and color together say the state, so color is never the only sign. */
 @Composable
 internal fun MarkGlyph(mark: Mark, ground: Color, size: Dp = 28.dp, modifier: Modifier = Modifier) {

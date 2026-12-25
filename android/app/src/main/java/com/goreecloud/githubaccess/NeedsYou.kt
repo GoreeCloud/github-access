@@ -14,6 +14,7 @@ import org.json.JSONObject
 internal const val NEEDS_REPO_LIMIT = 100
 internal const val NEEDS_PULL_LIMIT = 100
 private const val AT_ONCE = 8
+private const val PROBES = 2
 
 internal enum class Mark { FAILED, WAITING, PASSED, QUIET }
 
@@ -25,6 +26,8 @@ internal data class WaitingItem(
     val note: String,
     val at: String,
     val url: String,
+    val run: Long = 0,
+    val alert: Boolean = false,
 )
 
 internal data class RepoHealth(val repo: String, val failed: List<WaitingItem>, val anyPassed: Boolean)
@@ -44,7 +47,8 @@ internal data class NeedsYou(
     val drafts: Int? = null,
 ) {
     val complete: Boolean get() = pullsKnown && !morePulls && checkedRepos == eligibleRepos
-    val failures: Int get() = items.count { it.mark == Mark.FAILED }
+    val failures: Int get() = items.count { it.mark == Mark.FAILED && !it.alert }
+    val alerts: Int get() = items.count { it.alert }
     val waiting: Int get() = items.count { it.mark == Mark.WAITING } + unlistedPulls
     val total: Int get() = items.size + unlistedPulls
 
@@ -59,6 +63,7 @@ internal data class NeedsYou(
         val parts = buildList {
             if (failures > 0) add(if (failures == 1) "one failed check" else numberWord(failures).lowercase() + " failed checks")
             if (waiting > 0) add(if (waiting == 1) "one pull request" else numberWord(waiting).lowercase() + " pull requests")
+            if (alerts > 0) add(if (alerts == 1) "one alert" else numberWord(alerts).lowercase() + " alerts")
         }
         if (parts.isEmpty()) return if (complete) "All checks passed. " + (draftLine() ?: "No pull requests are waiting.") else "Not everything could be checked."
         return parts.joinToString(", ").replaceFirstChar { it.uppercase() }
@@ -136,6 +141,7 @@ internal fun repoHealth(repo: String, branch: String, runs: List<JSONObject>): R
             note = shortName(repo) + " · " + ago(it.optString("created_at")),
             at = it.optString("created_at"),
             url = it.optString("html_url"),
+            run = it.optLong("id"),
         )
     }
     return RepoHealth(repo, failed, latest.any { it.optString("conclusion") == "success" })
@@ -162,9 +168,37 @@ internal fun pullItem(issue: JSONObject, passed: Set<String>?, failed: Set<Strin
     )
 }
 
-internal fun assembleNeeds(pulls: List<WaitingItem>?, morePulls: Boolean, health: List<RepoHealth?>, eligible: Int): NeedsYou {
+/** Only critical and high alerts are asked for. */
+internal fun alertItem(repo: String, alert: JSONObject): WaitingItem {
+    val fix = alert.optJSONObject("security_vulnerability")?.optJSONObject("first_patched_version")?.optString("identifier").orEmpty()
+    return WaitingItem(
+        mark = Mark.FAILED,
+        title = alert.optJSONObject("security_advisory")?.optString("summary").orEmpty().ifBlank { "A dependency has a known weakness" }.take(160),
+        repo = repo,
+        number = null,
+        note = listOf(shortName(repo), alert.optJSONObject("security_advisory")?.optString("severity").orEmpty(), if (fix.isBlank()) "no fix yet" else "fixed in $fix").filter { it.isNotBlank() }.joinToString(" · "),
+        at = alert.optString("created_at"),
+        url = alert.optString("html_url"),
+        alert = true,
+    )
+}
+
+/** Null when the token may not see alerts. Repositories that turned them off are passed over. */
+internal suspend fun loadAlerts(api: NeedsSource, repos: List<String>): List<WaitingItem>? = coroutineScope {
+    fun read(repo: String): Pair<Boolean?, List<WaitingItem>> = try {
+        true to api.alerts(repo).map { alertItem(repo, it) }
+    } catch (e: GitHubHttpException) {
+        allowed(e.status, e.reason).takeIf { it == false } to emptyList()
+    } catch (e: java.io.IOException) {
+        null to emptyList()
+    }
+    val first = repos.take(PROBES).map { repo -> read(repo).also { if (it.first == false) return@coroutineScope null } }
+    first.flatMap { it.second } + repos.drop(PROBES).chunked(4).flatMap { batch -> batch.map { async(Dispatchers.IO) { read(it).second } }.awaitAll().flatten() }
+}
+
+internal fun assembleNeeds(pulls: List<WaitingItem>?, morePulls: Boolean, health: List<RepoHealth?>, eligible: Int, alerts: List<WaitingItem> = emptyList()): NeedsYou {
     val known = health.filterNotNull()
-    val items = (known.flatMap { it.failed } + pulls.orEmpty())
+    val items = (known.flatMap { it.failed } + alerts + pulls.orEmpty())
         .sortedWith(compareBy<WaitingItem> { it.mark != Mark.FAILED }.thenByDescending { it.at })
     return NeedsYou(
         items = items,
@@ -196,6 +230,7 @@ internal suspend fun loadNeeds(
     val passed = async(Dispatchers.IO) { orNull { api.openPulls(account, "success") } }
     val broken = async(Dispatchers.IO) { orNull { api.openPulls(account, "failure") } }
     val drafts = async(Dispatchers.IO) { orNull { api.openPulls(account, "draft").takeUnless { it.incomplete }?.total } }
+    val alerts = async(Dispatchers.IO) { try { loadAlerts(api, chosen.map { it.first }) } catch (e: CancellationException) { throw e } catch (e: Exception) { null } }
     val health = mutableListOf<RepoHealth?>()
     // A few at a time, so that a refresh stays well inside GitHub's limits.
     for (batch in chosen.chunked(AT_ONCE)) {
@@ -213,6 +248,7 @@ internal suspend fun loadNeeds(
         morePulls = found != null && (found.incomplete || found.total > found.items.size),
         health = health,
         eligible = repos.distinctBy { it.first }.size,
+        alerts = alerts.await().orEmpty(),
     ).copy(
         checks = passedKeys.orEmpty().associateWith { true } + brokenKeys.orEmpty().associateWith { false },
         unlistedPulls = found?.let { (it.total - it.items.size).coerceAtLeast(0) } ?: 0,
@@ -225,4 +261,5 @@ internal data class PullSearch(val items: List<JSONObject>, val total: Int, val 
 internal interface NeedsSource {
     fun openPulls(account: String, which: String?): PullSearch
     fun defaultBranchRuns(repo: String, branch: String): List<JSONObject>
+    fun alerts(repo: String): List<JSONObject> = emptyList()
 }

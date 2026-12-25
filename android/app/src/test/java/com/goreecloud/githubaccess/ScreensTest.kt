@@ -66,6 +66,25 @@ class ScreensTest {
         assertEquals("", eventNumber(null))
     }
 
+    @Test fun eventsOpenTheRightPage() {
+        fun event(type: String, payload: JSONObject) = JSONObject().put("type", type).put("repo", JSONObject().put("name", "a/b")).put("payload", payload)
+        assertEquals(Item.Pull("a/b", 5), itemOf(event("PullRequestEvent", JSONObject().put("number", 5))))
+        assertEquals(Item.Issue("a/b", 6), itemOf(event("IssuesEvent", JSONObject().put("issue", JSONObject().put("number", 6)))))
+        assertEquals(Item.Pull("a/b", 7), itemOf(event("IssueCommentEvent", JSONObject().put("issue", JSONObject().put("number", 7).put("pull_request", JSONObject())))))
+        assertNull(itemOf(event("PushEvent", JSONObject())))
+    }
+
+    @Test fun issuesAndReleasesHaveTheirOwnRows() {
+        val d = RepoInspection(null, null, null, null, listOf(JSONObject().put("number", 31).put("title", "Back").put("updated_at", "bad")), listOf(JSONObject().put("tag_name", "v1").put("prerelease", true).put("published_at", "bad")))
+        assertEquals(listOf(31), repoRows("Issues", d, "a/b", emptyMap())!!.map { it.number })
+        assertEquals("v1 · test release · Time unknown", repoRows("Releases", d, "a/b", emptyMap())!!.single().note)
+    }
+
+    @Test fun onlyTheEndOfALongLogIsKept() {
+        assertEquals("tail", lastBytes(("x".repeat(100_000) + "tail").byteInputStream(), 4))
+        assertEquals("short", lastBytes("short".byteInputStream()))
+    }
+
     @Test fun sizesReadNaturally() {
         assertEquals("512 bytes", fileSize(512))
         assertEquals("34 KB", fileSize(34523))

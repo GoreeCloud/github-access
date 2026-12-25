@@ -1,7 +1,7 @@
 # GoreeCloud GitHub Access
 
-**Internal document revision:** rev.3  
-**Last edited:** 2026-12-25T09:56:18-06:00
+**Internal document revision:** rev.4  
+**Last edited:** 2026-12-25T13:55:19-06:00
 
 An independent developer-preview GitHub management client for native Android and a self-hosted browser application. It opens on what needs you now: failed checks and open pull requests across your repositories. Android has the blue design approved on December 24, 2026; the web application still has the earlier look. It is not an official GitHub product.
 
@@ -13,6 +13,8 @@ An independent developer-preview GitHub management client for native Android and
 - Read-only repository details: default branch, first 20 branches, latest 10 commits and latest 10 Actions runs, and on Android the first 30 open pull requests. Sections report unavailable permissions independently.
 - Read-only default-branch file explorer pinned to a commit SHA, folder navigation and plain-text line-numbered preview (128 KiB, first 5,000 lines; no raw URL, submodule traversal, edits or script execution).
 - Repository management is enabled by default after sign-in. Settings retains a read-only toggle; the API client rejects writes when disabled. GitHub permissions, typed deletion confirmation and fresh identity checks remain mandatory.
+- A repository shows its description, license, newest release and stage. The stage is a public topic: `stage-planning`, `stage-development`, `stage-alpha`, `stage-beta`, `stage-candidate`, `stage-stable` or `stage-anchor`. Without exactly one of them the app says "Not set" and never guesses.
+- Android can merge, comment on, close and reopen pull requests, write and close issues, run failed jobs again and set the stage. Each change asks first, reads the repository and the target again, sends the exact commit when merging, and is refused in read-only mode or without the permission. GitHub's own rules always apply.
 - Open issue counts for repositories owned by the signed-in user, and open pull request counts on web. A count that GitHub does not give is left out or shown as a dash, never made up.
 - Create personal repositories, defaulting to private. Administrative deletion requires exact full repository-name confirmation, a fresh matching GitHub repository ID/name and administrative permission. Web archiving also checks identity and permission. These checks reduce stale-target risk but are not atomic with the mutation; concurrent rename or replacement remains possible. A successful mutation followed by a failed refresh clears the stale list and requires reconnection.
 - Android uses Kotlin and native Jetpack Compose, not a WebView; web uses React.
@@ -47,7 +49,7 @@ If the server cannot read a saved web session, for example because `GCA_SESSION_
 
 ## Limitations and acceptance
 
-GitHub App/OAuth sign-in, real-account persistent sign-in acceptance, organization creation, workflow controls, code editing, issues/PR management, Android archiving, real-account mutation acceptance, production deployment and signed release remain pending. Activity/notification previews show bounded recent results. Dashboard counts are scoped to the account's owned repositories and may be incomplete due to GitHub search visibility. Full GoreeCloud UI/Mesh/Identity/GoreeShield/Wardveil integration requires qualification; this is an original implementation of the founder-approved visual direction, not a claim of MIPS compliance.
+GitHub App/OAuth sign-in, real-account persistent sign-in acceptance, organization creation, workflow controls, code editing, code reviews, issue and pull request pages on web, Android archiving, real-account mutation acceptance, production deployment and signed release remain pending. Activity/notification previews show bounded recent results. Dashboard counts are scoped to the account's owned repositories and may be incomplete due to GitHub search visibility. Full GoreeCloud UI/Mesh/Identity/GoreeShield/Wardveil integration requires qualification; this is an original implementation of the founder-approved visual direction, not a claim of MIPS compliance.
 
 Source license: [AGPL-3.0](LICENSE). React, Vite, AndroidX, Kotlin, Gradle and their dependencies remain independently licensed third-party components. GitHub names and marks belong to their respective owners. No third-party GitHub UI code or brand artwork is bundled.
 

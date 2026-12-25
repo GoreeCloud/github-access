@@ -1,12 +1,20 @@
 # GitHub Access — Changelog
 
-**Internal document revision:** rev.4  
-**Last edited:** 2026-12-25T09:56:18-06:00
+**Internal document revision:** rev.5  
+**Last edited:** 2026-12-25T13:55:19-06:00
 
 Developer preview. There is no signed or Stable release.
 
 ## Unreleased
 
+- Android 0.3.0-dev, from the drawings approved on December 25, 2026:
+  - A repository shows its description, license, stage and newest release. New lists for issues and releases.
+  - The stage is a public topic such as `stage-alpha`. The owner sets it in the app. Without exactly one such topic the app says "Not set".
+  - The account picture is at the top right and opens the profile and settings.
+  - Pull requests, issues and failed checks open inside the app: text, checks, comments, changed files, steps and the last lines of the log.
+  - New changes: merge a pull request, comment, close and open again, write an issue, run failed jobs again, set the stage. Each asks first, reads its target again, and is refused while the app is read only.
+  - Home shows critical and high dependency alerts when the token may see them.
+  - "What your token can do" in Settings asks GitHub with requests that cannot change anything, and shows when the token ends.
 - Android 0.2.1-dev, after the first look with a real account:
   - Home counts pull requests that are ready. Drafts get one line with their number, because they are still being worked on.
   - The headline uses GitHub's own count. Before, it could never say more than 50 pull requests.
