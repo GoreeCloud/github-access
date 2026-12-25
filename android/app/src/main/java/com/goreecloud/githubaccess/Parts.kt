@@ -158,7 +158,7 @@ internal fun BottomBar(selected: String, onSelect: (String) -> Unit) {
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) {
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), Alignment.Center) {
-        Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().shadow(6.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(b.bar).padding(6.dp).selectableGroup()) {
+        Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().shadow(6.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(if (b.dark) b.quietAction else b.bar).padding(6.dp).selectableGroup()) {
             for (place in places) {
                 val on = place.id == selected
                 Column(

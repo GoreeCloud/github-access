@@ -7,6 +7,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ScreensTest {
+    private fun bar(b: Blue) = if (b.dark) b.quietAction else b.bar
     private fun contrast(a: Color, b: Color): Float {
         val (low, high) = listOf(a.luminance(), b.luminance()).sorted()
         return (high + .05f) / (low + .05f)
@@ -15,8 +16,8 @@ class ScreensTest {
     @Test fun textAndMarksHaveEnoughContrastInBothLooks() {
         for (b in listOf(LightBlue, DarkBlue)) {
             val text = mapOf(
-                "text" to (b.text to b.ground), "muted" to (b.muted to b.ground), "muted on bar" to (b.muted to b.bar), "text on bar" to (b.text to b.bar),
-                "title" to (b.onTop to b.top), "subtitle" to (b.softTop to b.top), "icon button" to (b.onTop to b.chip), "link" to (b.link to b.ground), "link on bar" to (b.link to b.bar),
+                "text" to (b.text to b.ground), "muted" to (b.muted to b.ground), "muted on bar" to (b.muted to bar(b)), "text on field" to (b.text to b.bar),
+                "title" to (b.onTop to b.top), "subtitle" to (b.softTop to b.top), "icon button" to (b.onTop to b.chip), "link" to (b.link to b.ground), "link on bar" to (b.link to bar(b)),
                 "button" to (b.onAction to b.action), "quiet button" to (b.onQuietAction to b.quietAction), "state title" to (b.text to b.stateGround), "state text" to (b.stateText to b.stateGround),
                 "state link" to (b.link to b.stateGround), "error" to (appearanceScheme(b).error to b.ground), "delete button" to (appearanceScheme(b).error to b.quietAction),
             )

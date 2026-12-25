@@ -2,7 +2,7 @@
 name: Pictures
 on:
   pull_request:
-    paths: [android/**, scripts/android-pictures.sh, .github/workflows/pictures.yml]
+    paths: [android/**, scripts/android-*.sh, scripts/check-screen.py, .github/workflows/pictures.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +28,7 @@ jobs:
         with:
           packages: platform-tools
       - run: sdkmanager --install 'platforms;android-37.1' 'build-tools;36.0.0'
-      - run: gradle -p android :app:assemblePreview
+      - run: gradle -p android :app:assemblePreview :app:assembleDebug
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -41,8 +41,11 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
-          script: bash scripts/android-pictures.sh pictures
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+          script: |
+            bash scripts/android-first-start.sh
+            bash scripts/android-pictures.sh pictures
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: android-screens
           path: pictures

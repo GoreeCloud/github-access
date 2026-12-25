@@ -85,6 +85,8 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
     var avatarUrl by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var offline by remember { mutableStateOf(false) }
+    /** True for a token that was just typed and that GitHub has not accepted yet. */
+    var typed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var refresh by remember { mutableIntStateOf(0) }
 
@@ -159,6 +161,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
         try {
             val api = GitHubApi(token)
             val user = withContext(Dispatchers.IO) { api.user() }
+            typed = false
             try {
                 withContext(Dispatchers.IO) { store.save(token) }
             } catch (e: CancellationException) {
@@ -175,6 +178,13 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
             throw e
         } catch (e: Exception) {
             when {
+                typed -> {
+                    // Nothing was saved, so the person stays on the token page.
+                    val entered = token
+                    typed = false
+                    forget(if (e is GitHubHttpException && e.status == 401) "GitHub did not accept this token. Check it and try again." else if (e is IOException) "No connection. Try again when you are back online." else e.message ?: "GitHub could not be reached.")
+                    if (e is IOException) draft = entered
+                }
                 e is GitHubHttpException && e.status == 401 -> try {
                     withContext(Dispatchers.IO) { store.clear() }
                     forget("GitHub ended this sign-in. Connect again.")
@@ -354,7 +364,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
 
     when {
         !restored -> OpeningScreen()
-        token.isBlank() -> ConnectScreen(draft, error.ifBlank { null }, false, { draft = it.take(4096) }, { token = draft.trim(); draft = "" }) { openWeb("https://github.com/settings/tokens") }
+        token.isBlank() -> ConnectScreen(draft, error.ifBlank { null }, false, { draft = it.take(4096) }, { typed = true; token = draft.trim(); draft = "" }) { openWeb("https://github.com/settings/tokens") }
         lost && !busy -> StateScreen(Badge.CROSS, "No connection", "Your sign-in is safe on this phone. Try again when you are back online.", "Try again", { refresh++ }, bottom = WindowInsets.navigationBars.asPaddingValues())
         needs == null && !busy && error.isNotBlank() -> StateScreen(Badge.CROSS, "GitHub did not answer", error, "Try again", { refresh++ }, "Use another token", { actions.disconnect() }, bottom = WindowInsets.navigationBars.asPaddingValues())
         codeOpen && selected != null -> CodeExplorer(token, selected!!.words("full_name"), selected!!.words("default_branch")) { codeOpen = false }

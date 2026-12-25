@@ -20,8 +20,14 @@ shoot(){ # name screen mode
   sleep 2; adb shell dumpsys window | grep -q "mCurrentFocus.*$app" || { echo "Another window covers $1"; adb shell dumpsys window | grep mCurrentFocus; exit 1; }
   adb exec-out screencap -p > "$out/$1.png"; test -s "$out/$1.png"
 }
+density=$(adb shell wm density | grep -oE '[0-9]+' | tail -1); problems=0
+inspect(){ # names and sizes of the controls on the screen that is shown now
+  adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 || true
+  adb shell cat /sdcard/screen.xml | python3 scripts/check-screen.py "$1" "$density" || problems=1
+}
 screens="opening home loading quiet partial repos repo checks files code activity inbox noaccess offline settings connect connect-error create delete"
-for mode in light dark; do for s in $screens; do shoot "$mode-$s" "$s" "$mode"; done; done
+for mode in light dark; do for s in $screens; do shoot "$mode-$s" "$s" "$mode"; if [ "$mode" = light ] && [ "$s" != opening ]; then inspect "$s"; fi; done; done
 adb shell settings put system font_scale 1.8
-for s in home repo settings connect quiet; do shoot "large-$s" "$s" light; done
+for s in home repo settings connect quiet; do shoot "large-$s" "$s" light; inspect "large-$s"; done
 adb shell settings put system font_scale 1.0
+exit "$problems"

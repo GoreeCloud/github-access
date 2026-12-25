@@ -24,6 +24,7 @@ Evidence is the unit tests and builds that [CI](../.github/workflows/ci.yml) run
 | Light and Dark | Yes | Yes |
 | Saved sign-in | Encrypted with Android Keystore | Encrypted on the server, opaque cookie in the browser |
 | Dialogs usable from the keyboard | Not yet tested | Yes |
+| First start, a refused token and no connection tested on an emulator, and every control checked for a spoken name and a size of at least 44 dp | Yes, with no real account | No |
 | Pictures of every screen in Light, Dark and large text on each pull request | Yes, with made-up data | No |
 
 ## Not yet tested
