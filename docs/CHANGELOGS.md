@@ -7,6 +7,7 @@ Developer preview. There is no signed or Stable release.
 
 ## Unreleased
 
+- Web: on phones the bar at the bottom keeps its place while the page scrolls. Only the area above it scrolls now.
 - Web: a saved session that the server cannot read, for example after `GCA_SESSION_KEY` changes, now returns the person to sign-in. Before this fix the page said that sign-in was not configured and kept Connect disabled until the cookie was cleared.
 - Web: dialogs work from the keyboard. Focus moves in, Tab stays inside, Escape closes, and focus returns to the control that opened the dialog.
 - Documentation: added the six required records in this folder ([#16](https://github.com/GoreeCloud/github-access/pull/16)).
