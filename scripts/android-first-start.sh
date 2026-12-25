@@ -6,7 +6,13 @@ app=com.goreecloud.githubaccess
 words(){ adb shell uiautomator dump /sdcard/first.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/first.xml | sed 's/>/>\n/g'; }
 expect(){
   local seen
-  for _ in $(seq 15); do seen=$(words); if grep -qF "$1" <<<"$seen"; then echo "PASS shows: $1"; return; fi; sleep 2; done
+  for _ in $(seq 20); do
+    seen=$(words)
+    if grep -qF "$1" <<<"$seen"; then echo "PASS shows: $1"; return; fi
+    # Only the emulator's own home screen may be closed. If our app hangs, the test must fail.
+    if grep -qF "Pixel Launcher isn't responding" <<<"$seen"; then tap 'text="Close app"'; fi
+    sleep 2
+  done
   echo "FAIL does not show: $1"; grep -oE 'text="[^"]+"' <<<"$seen" || true; exit 1
 }
 tap(){
