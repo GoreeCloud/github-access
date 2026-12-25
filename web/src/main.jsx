@@ -105,6 +105,8 @@ function App(){
   try{
    const answer=await serverCall('/api/act',{...input,repo:shownRepo.full_name,id:shownRepo.id});
    setMay(m=>({...m,[ability]:true}));
+   // GitHub's list needs a moment before it knows a new issue, so the issue itself is opened.
+   if(input.kind==='issue'&&answer.number)go({place:shown.place,repo:shownRepo.full_name,kind:'issue',number:answer.number});
    if(answer.topics)setRepos(list=>list.map(r=>r.id===shownRepo.id?{...r,topics:answer.topics}:r));
   }catch(e){if(e?.status===403)setMay(m=>({...m,[ability]:false}));throw e}
  },done);

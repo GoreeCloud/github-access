@@ -76,7 +76,13 @@ internal fun resultWords(conclusion: String, status: String) = when {
     resultMark(conclusion) == Mark.FAILED -> "Failed"
     else -> conclusion.ifBlank { status }.ifBlank { "running" }.replace('_', ' ').replaceFirstChar { it.uppercase() }
 }
-internal fun step(item: JSONObject) = Step(resultMark(item.words("conclusion")), item.words("name").ifBlank { "Check" }, resultWords(item.words("conclusion"), item.words("status")))
+/** GitHub names a borrowed step after its exact version: "Run actions/checkout@3d3c42e…". The version says nothing to a person. */
+internal fun stepName(name: String) = name.replace(Regex("^((?:Post )?Run [\\w.-]+/[\\w./-]+)@[\\w.-]+$"), "$1").ifBlank { "Check" }
+
+/** What failed comes first. Everything else keeps its order. */
+internal fun failedFirst(steps: List<Step>) = steps.sortedBy { if (it.mark == Mark.FAILED) 0 else 1 }
+
+internal fun step(item: JSONObject) = Step(resultMark(item.words("conclusion")), stepName(item.words("name")), resultWords(item.words("conclusion"), item.words("status")))
 internal fun said(comment: JSONObject) = Said(comment.optJSONObject("user")?.words("login").orEmpty().ifBlank { "Someone" }, comment.words("created_at"), plain(comment.words("body")))
 
 /** A refused part stays null, so that it is never shown as an empty one. Only a lost sign-in ends the page. */
@@ -97,7 +103,7 @@ internal fun Wire.pullPage(repo: String, number: Int): PullPage {
         when { p.optBoolean("merged") -> "merged"; p.words("state") != "open" -> "closed"; p.optBoolean("draft") -> "draft"; else -> "ready" },
         sha, p.optJSONObject("base")?.words("ref").orEmpty(), p.optInt("changed_files"), plain(p.words("body")),
         if (p.isNull("mergeable")) null else !p.optBoolean("mergeable"),
-        optional { item(repoPath(repo) + "/commits/" + sha + "/check-runs?per_page=50").getJSONArray("check_runs").objects().map(::step) },
+        optional { item(repoPath(repo) + "/commits/" + sha + "/check-runs?per_page=50").getJSONArray("check_runs").objects().map(::step).let(::failedFirst) },
         comments(repo, number), p.words("html_url"),
     )
 }
@@ -119,8 +125,8 @@ internal fun Wire.runPage(repo: String, run: Long, log: (Long) -> List<String>):
     val failed = jobs?.firstOrNull { resultMark(it.words("conclusion")) == Mark.FAILED }
     val steps = when {
         jobs == null -> null
-        failed != null -> failed.optJSONArray("steps")?.objects().orEmpty().filter { it.words("conclusion") != "skipped" }.map(::step)
-        else -> jobs.map(::step)
+        failed != null -> failed.optJSONArray("steps")?.objects().orEmpty().filter { it.words("conclusion") != "skipped" }.map(::step).let(::failedFirst)
+        else -> failedFirst(jobs.map(::step))
     }
     val name = r.words("name").ifBlank { "Workflow" }
     return RunPage(repo, run, name + " " + resultWords(r.words("conclusion"), r.words("status")).lowercase(), r.words("head_branch"), r.words("created_at"), resultMark(r.words("conclusion")), steps, failed?.let { optional { log(it.getLong("id")) } }.orEmpty(), r.words("html_url"))

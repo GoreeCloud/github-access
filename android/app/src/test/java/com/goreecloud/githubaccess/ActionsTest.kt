@@ -108,7 +108,7 @@ class ActionsTest {
         val asked = mutableListOf<Long>()
         val r = wire.runPage("a/b", 9) { asked += it; listOf("BUILD FAILED") }
         assertEquals("CI failed", r.title)
-        assertEquals(listOf("Set up" to Mark.PASSED, "Package" to Mark.FAILED), r.steps!!.map { it.name to it.mark })
+        assertEquals(listOf("Package" to Mark.FAILED, "Set up" to Mark.PASSED), r.steps!!.map { it.name to it.mark })
         assertEquals(listOf(2L), asked)
         assertEquals(listOf("BUILD FAILED"), r.log)
     }
@@ -148,5 +148,15 @@ class ActionsTest {
 
     @Test fun pathsRefuseStrangeTargets() {
         for (bad in listOf<() -> String>({ pullPath("a/b", 0) }, { issuePath("a/..", 1) }, { runPath("a/b", -1) }, { alertsPath("a") })) assertThrows(IllegalArgumentException::class.java) { bad() }
+    }
+
+    @Test fun failuresComeFirstAndStepNamesAreShort() {
+        val steps = listOf(Step(Mark.PASSED, "a", ""), Step(Mark.FAILED, "b", ""), Step(Mark.QUIET, "c", ""), Step(Mark.FAILED, "d", ""))
+        assertEquals(listOf("b", "d", "a", "c"), failedFirst(steps).map { it.name })
+        assertEquals("Run actions/checkout", stepName("Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"))
+        assertEquals("Post Run gradle/actions/setup-gradle", stepName("Post Run gradle/actions/setup-gradle@v4.1"))
+        assertEquals("Run npm install x@1.2", stepName("Run npm install x@1.2"))
+        assertEquals("suite (ubuntu-24.04)", stepName("suite (ubuntu-24.04)"))
+        assertEquals("Check", stepName(""))
     }
 }

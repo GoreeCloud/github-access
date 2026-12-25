@@ -36,7 +36,7 @@ internal sealed interface Item {
 }
 
 /** busy: a change is on its way. message: what went wrong or right, said on the page. */
-internal data class Doing(val busy: Boolean = false, val message: String? = null)
+internal data class Doing(val busy: Boolean = false, val message: String? = null, val good: Boolean = false)
 
 private val Edge = PaddingValues(vertical = 8.dp)
 
@@ -72,7 +72,7 @@ private fun Page(top: @Composable () -> Unit, doing: Doing, foot: @Composable Ro
     Column(Modifier.fillMaxSize().background(LocalBlue.current.ground)) {
         top()
         LazyColumn(Modifier.weight(1f), contentPadding = Edge) {
-            if (doing.message != null) item { Notice(doing.message) }
+            if (doing.message != null) item { Notice(doing.message, doing.good) }
             body()
         }
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp), content = foot)

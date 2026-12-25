@@ -264,8 +264,9 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
     val openName = selected?.words("full_name")
     var inspection by remember(openName) { mutableStateOf<RepoInspection?>(null) }
     var inspectionFailed by remember(openName) { mutableStateOf(false) }
-    LaunchedEffect(openName, token, itemRefresh) {
-        if (openName == null || token.isBlank()) return@LaunchedEffect
+    LaunchedEffect(openName, token, itemRefresh, item == null) {
+        // Read again on the way back from an item, because it may have been closed or merged there.
+        if (openName == null || token.isBlank() || item != null && inspection != null) return@LaunchedEffect
         try {
             inspection = withContext(Dispatchers.IO) { GitHubApi(token).inspect(openName) }
         } catch (e: CancellationException) {
@@ -379,7 +380,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
                 withContext(Dispatchers.IO) { change(api, id) }
                 may = may + (ability to true)
                 sheet = null
-                doing = Doing(false, done)
+                doing = Doing(false, done, true)
                 itemRefresh++; refresh++
             } catch (e: CancellationException) {
                 doing = Doing()
@@ -557,7 +558,11 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
                 scope.launch { selected = selected?.let { JSONObject(it.toString()).put("topics", topics) } }
             }
         }
-        sheet == "issue" -> WriteSheet("New issue in ${shortName(sheetRepo)}", !hidden, true, doing, closeSheet) { title, text -> act(Ability.WRITE, sheetRepo, "The issue is open.") { api, id -> api.newIssue(sheetRepo, id, title, text) } }
+        sheet == "issue" -> WriteSheet("New issue in ${shortName(sheetRepo)}", !hidden, true, doing, closeSheet) { title, text -> act(Ability.WRITE, sheetRepo, "The issue is open.") { api, id ->
+            // GitHub's list needs a moment before it knows a new issue, so the issue itself is opened.
+            val number = api.newIssue(sheetRepo, id, title, text)
+            scope.launch { openItem(Item.Issue(sheetRepo, number)) }
+        } }
         page is PullPage || page is IssuePage -> {
             val number = (page as? PullPage)?.number ?: (page as IssuePage).number
             val kind = if (page is PullPage) "pull request" else "issue"

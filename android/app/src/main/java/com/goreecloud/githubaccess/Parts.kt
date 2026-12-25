@@ -124,10 +124,10 @@ internal fun Note(text: String, modifier: Modifier = Modifier) =
 
 /** A short message inside a page that otherwise has something to show. */
 @Composable
-internal fun Notice(text: String, action: String? = null, onAction: () -> Unit = {}) {
+internal fun Notice(text: String, good: Boolean = false, action: String? = null, onAction: () -> Unit = {}) {
     val b = LocalBlue.current
     Row(Modifier.fillMaxWidth().background(b.bar).padding(horizontal = 20.dp, vertical = 10.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Glyph(R.drawable.gc_alert, tint = b.text, modifier = Modifier.size(22.dp))
+        if (good) MarkGlyph(Mark.PASSED, b.bar, 22.dp) else Glyph(R.drawable.gc_alert, tint = b.text, modifier = Modifier.size(22.dp))
         Text(text, Modifier.weight(1f), color = b.text, style = MaterialTheme.typography.bodyMedium)
         if (action != null) TextButton(onAction) { Text(action) }
     }

@@ -70,7 +70,7 @@ internal fun HomeScreen(needs: NeedsYou?, progress: Pair<Int, Int>, notice: Stri
     }
     LazyColumn(Modifier.fillMaxSize().background(b.ground).clockBand(b.top), contentPadding = bottom) {
         item { TopArea(needs.headline(), needs.summary()) { RoundButton(R.drawable.gc_search, "Search repositories", onClick = onSearch) } }
-        if (notice != null) item { Notice(notice, "Try again", onRetry) }
+        if (notice != null) item { Notice(notice, action = "Try again", onAction = onRetry) }
         item { Spacer(Modifier.height(8.dp)) }
         itemsIndexed(needs.items) { i, item -> LineRow(item.mark, item.title, item.note, spoken(item.mark), i == 0, i == needs.items.lastIndex) { onOpen(item) } }
         needs.draftLine()?.let { item { Note(it) } }
@@ -250,7 +250,7 @@ internal fun RepoScreen(
                     if (b.dark) HorizontalDivider(color = b.divider)
                 }
             }
-            if (message != null) item { Notice(message) }
+            if (message != null) item { Notice(message, true) }
             item { Spacer(Modifier.height(8.dp)) }
             val rows = details?.let { repoRows(tab, it, full, checks) }
             when {

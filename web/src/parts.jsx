@@ -42,7 +42,7 @@ export const Rows=({children,label})=><ul className="rows" aria-label={label}>{c
 
 /** A whole screen for one situation: quiet, offline, or not allowed. */
 export const State=({badge,title,text,children})=><section className={'state '+badge}><Pass badge={badge}/><h1>{title}</h1><p>{text}</p><div className="state-actions">{children}</div></section>;
-export const Notice=({children,action,onAction})=><div className="notice" role="status"><Icon name="alert"/><span>{children}</span>{action&&<button type="button" className="link" onClick={onAction}>{action}</button>}</div>;
+export const Notice=({children,action,onAction,good})=><div className="notice" role="status">{good?<Mark mark="passed" size={22}/>:<Icon name="alert"/>}<span>{children}</span>{action&&<button type="button" className="link" onClick={onAction}>{action}</button>}</div>;
 export const Outside=({href,children,className='quiet'})=><a className={className} href={href} target="_blank" rel="noreferrer">{children}</a>;
 
 export function Avatar({login,size=44}){
