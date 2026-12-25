@@ -1,12 +1,18 @@
 # GitHub Access — Changelog
 
-**Internal document revision:** rev.3  
-**Last edited:** 2026-12-25T08:21:15-06:00
+**Internal document revision:** rev.4  
+**Last edited:** 2026-12-25T09:56:18-06:00
 
 Developer preview. There is no signed or Stable release.
 
 ## Unreleased
 
+- Android 0.2.1-dev, after the first look with a real account:
+  - Home counts pull requests that are ready. Drafts get one line with their number, because they are still being worked on.
+  - The headline uses GitHub's own count. Before, it could never say more than 50 pull requests.
+  - Checks are read for up to 100 owned repositories instead of 30.
+  - The clock and status icons are dark on the pale screens, so they can be read.
+  - Activity shows the number of a pull request or issue when GitHub leaves out its title, and large numbers have a separator.
 - Android 0.2.0-dev: every screen rebuilt from the blue drawings approved on December 24, 2026 ([#18](https://github.com/GoreeCloud/github-access/pull/18)).
   - Home answers "what needs me now": failed checks on the default branch first, then open pull requests with their result. It says how many repositories were checked and never shows an unknown result as passed.
   - A repository lists its open pull requests, checks, branches and commits. Tapping one opens it on GitHub.

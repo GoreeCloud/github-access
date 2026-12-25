@@ -1,7 +1,7 @@
 # GoreeCloud GitHub Access
 
-**Internal document revision:** rev.2  
-**Last edited:** 2026-12-25T08:21:15-06:00
+**Internal document revision:** rev.3  
+**Last edited:** 2026-12-25T09:56:18-06:00
 
 An independent developer-preview GitHub management client for native Android and a self-hosted browser application. It opens on what needs you now: failed checks and open pull requests across your repositories. Android has the blue design approved on December 24, 2026; the web application still has the earlier look. It is not an official GitHub product.
 
@@ -9,7 +9,7 @@ An independent developer-preview GitHub management client for native Android and
 
 - Read the authenticated user and accessible public/private repositories with pagination; web searches names/descriptions locally; Android queries GitHub’s authenticated repository search API.
 - Recent account events and notifications where token permissions allow them.
-- Android Home checks at most 30 owned repositories and 100 open pull requests, says how many it checked, and never shows an unknown result as passed.
+- Android Home checks at most 100 owned repositories and lists at most 100 open pull requests that are not drafts. It gives the number of drafts, says how many repositories it checked, and never shows an unknown result as passed.
 - Read-only repository details: default branch, first 20 branches, latest 10 commits and latest 10 Actions runs, and on Android the first 30 open pull requests. Sections report unavailable permissions independently.
 - Read-only default-branch file explorer pinned to a commit SHA, folder navigation and plain-text line-numbered preview (128 KiB, first 5,000 lines; no raw URL, submodule traversal, edits or script execution).
 - Repository management is enabled by default after sign-in. Settings retains a read-only toggle; the API client rejects writes when disabled. GitHub permissions, typed deletion confirmation and fresh identity checks remain mandatory.

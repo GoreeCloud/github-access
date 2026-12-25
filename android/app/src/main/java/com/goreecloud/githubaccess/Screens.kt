@@ -70,6 +70,7 @@ internal fun HomeScreen(needs: NeedsYou?, progress: Pair<Int, Int>, notice: Stri
         if (notice != null) item { Notice(notice, "Try again", onRetry) }
         item { Spacer(Modifier.height(8.dp)) }
         itemsIndexed(needs.items) { i, item -> LineRow(item.mark, item.title, item.note, spoken(item.mark), i == 0, i == needs.items.lastIndex) { onOpen(item) } }
+        needs.draftLine()?.let { item { Note(it) } }
         needs.coverage()?.let { item { Note(it) } }
         if (needs.well.isNotEmpty()) {
             item { Heading("Running well") }
@@ -262,7 +263,7 @@ internal fun ActivityScreen(events: List<JSONObject>?, loading: Boolean, totals:
             events.isEmpty() -> item { Note("Nothing happened lately.") }
             else -> itemsIndexed(events) { i, e ->
                 val payload = e.optJSONObject("payload")
-                val what = eventTitle(e.words("type"), payload?.words("action").orEmpty(), payload?.optJSONObject("issue")?.optJSONObject("pull_request") != null)
+                val what = eventTitle(e.words("type"), payload?.words("action").orEmpty(), payload?.optJSONObject("issue")?.optJSONObject("pull_request") != null) + eventNumber(payload)
                 val detail = payload?.optJSONObject("pull_request")?.words("title")?.ifBlank { null } ?: payload?.optJSONObject("issue")?.words("title")?.ifBlank { null }
                 val where = shortName(e.optJSONObject("repo")?.words("name").orEmpty())
                 LineRow(Mark.QUIET, detail ?: what, listOf(if (detail == null) "" else what, where, ago(e.words("created_at"))).filter { it.isNotBlank() }.joinToString(" · "), "Activity", i == 0, i == events.lastIndex, onClick = onOpen(e))
@@ -271,6 +272,10 @@ internal fun ActivityScreen(events: List<JSONObject>?, loading: Boolean, totals:
         item { Spacer(Modifier.height(16.dp)) }
     }
 }
+
+/** GitHub leaves out the title of many events, so the number tells them apart. */
+internal fun eventNumber(payload: JSONObject?): String =
+    listOfNotNull(payload?.optJSONObject("pull_request"), payload?.optJSONObject("issue"), payload).firstNotNullOfOrNull { it.optInt("number").takeIf { n -> n > 0 } }?.let { " #$it" }.orEmpty()
 
 @Composable
 internal fun InboxScreen(items: List<JSONObject>?, status: String, loading: Boolean, browserMissing: Boolean, bottom: PaddingValues, onRetry: () -> Unit, onGitHub: () -> Unit, onToken: () -> Unit) {

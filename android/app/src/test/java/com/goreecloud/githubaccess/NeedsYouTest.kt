@@ -47,6 +47,20 @@ class NeedsYouTest {
         assertNull(needs(0, 0).coverage())
     }
 
+    @Test fun theHeadlineCountsWhatGitHubCountedNotWhatIsListed() {
+        val many = NeedsYou(List(100) { WaitingItem(Mark.WAITING, "x", "a/b", it, "", "", "") } + WaitingItem(Mark.FAILED, "x", "a/b", null, "", "", ""), emptyList(), 2, 2, true, true, unlistedPulls = 1150)
+        assertEquals("1,251 things need you", many.headline())
+        assertEquals("One failed check, 1,250 pull requests", many.summary())
+        assertEquals("Only the 100 newest pull requests are listed.", many.coverage())
+        assertNull(many.draftLine())
+    }
+
+    @Test fun draftsAreMentionedButDoNotNeedYou() {
+        val quiet = NeedsYou(emptyList(), emptyList(), 2, 2, true, false, drafts = 1)
+        assertEquals("Nothing needs you", quiet.headline())
+        assertEquals("All checks passed. One draft is still being worked on.", quiet.summary())
+    }
+
     @Test fun missingAnswersAreSaidAndNeverCalledQuiet() {
         val partial = assembleNeeds(null, false, listOf(RepoHealth("a/b", emptyList(), true), null), 2)
         assertEquals("Nothing found so far", partial.headline())
@@ -61,6 +75,7 @@ class NeedsYouTest {
             override fun openPulls(account: String, status: String?) = when (status) {
                 null -> PullSearch(listOf(pull("a/r0", 7), pull("a/r1", 8)), 2, false)
                 "success" -> PullSearch(listOf(pull("a/r0", 7)), 1, false)
+                "draft" -> PullSearch(listOf(pull("a/r9", 90, true)), 133, false)
                 else -> error("denied")
             }
 
@@ -70,20 +85,23 @@ class NeedsYouTest {
                 return listOf(run("CI", 1, if (repo == "a/r2") "failure" else "success", "2026-12-24T10:00:00Z"))
             }
         }
-        val needs = loadNeeds(source, "a", List(40) { "a/r$it" to "main" }) { done, all -> steps += done to all }
+        val needs = loadNeeds(source, "a", List(120) { "a/r$it" to "main" }) { done, all -> steps += done to all }
         assertEquals(NEEDS_REPO_LIMIT, seen.size)
-        assertEquals(0 to 30, steps.first())
-        assertEquals(30 to 30, steps.last())
-        assertEquals(40, needs.eligibleRepos)
-        assertEquals(29, needs.checkedRepos)
+        assertEquals(0 to 100, steps.first())
+        assertEquals(100 to 100, steps.last())
+        assertEquals(120, needs.eligibleRepos)
+        assertEquals(99, needs.checkedRepos)
         assertFalse(needs.complete)
         assertEquals(listOf("CI failed", "Change 7", "Change 8"), needs.items.map { it.title })
         assertEquals("r0 #7 · checks passed", needs.items[1].note)
+        assertEquals("133 drafts are still being worked on.", needs.draftLine())
     }
 
     @Test fun requestsAreEncodedAndScoped() {
         val path = openPullsPath("GoreeCloud", "failure")
         assertEquals("user:GoreeCloud is:open is:pr archived:false status:failure", URLDecoder.decode(path.substringAfter("q=").substringBefore("&"), "UTF-8"))
+        assertTrue(URLDecoder.decode(openPullsPath("a"), "UTF-8").contains("archived:false draft:false&"))
+        assertTrue(URLDecoder.decode(openPullsPath("a", "draft"), "UTF-8").endsWith("archived:false draft:true&sort=updated&per_page=1"))
         assertThrows(IllegalArgumentException::class.java) { openPullsPath("a b") }
         assertThrows(IllegalArgumentException::class.java) { openPullsPath("a", "pending") }
         assertEquals("/repos/a/b/actions/runs?branch=feature%2Fx%26y&status=completed&per_page=20", defaultBranchRunsPath("a/b", "feature/x&y"))

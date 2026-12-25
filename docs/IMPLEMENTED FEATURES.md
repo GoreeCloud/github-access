@@ -1,7 +1,7 @@
 # GitHub Access — Implemented features
 
-**Internal document revision:** rev.3  
-**Last edited:** 2026-12-25T08:21:15-06:00
+**Internal document revision:** rev.4  
+**Last edited:** 2026-12-25T09:56:18-06:00
 
 Evidence is the unit tests and builds that [CI](../.github/workflows/ci.yml) runs on every pull request. "Not yet tested" lists what CI does not prove.
 
@@ -10,7 +10,7 @@ Evidence is the unit tests and builds that [CI](../.github/workflows/ci.yml) run
 | Account and accessible repositories, public and private | Yes | Yes |
 | Search the loaded repositories | No, search is online | Yes |
 | Search GitHub for the signed-in owner's repositories, first 100 matches | Yes | No |
-| What needs you: failed default-branch checks and open pull requests, at most 30 owned repositories and 100 pull requests | Yes | No |
+| What needs you: failed default-branch checks and open pull requests that are not drafts, at most 100 owned repositories and 100 listed pull requests | Yes | No |
 | Open issue total for owned repositories | Yes, in Activity | Yes |
 | Open pull requests of one repository, first 30, read only | Yes | No |
 | Seven-day workflow count, at most 30 owned repositories | Yes | No |
