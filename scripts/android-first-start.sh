@@ -28,6 +28,13 @@ adb logcat -c
 adb shell am start -W -n "$app/.MainActivity" >/dev/null
 expect 'text="Connect your GitHub"'
 connect not-a-real-token
+# A fresh emulator can need a while for its network. The typed token stays in the field, so only the button is needed again.
+for _ in 1 2 3 4 5; do
+  sleep 4
+  seen=$(words)
+  grep -qF 'No connection' <<<"$seen" || break
+  tap 'text="Connect GitHub"'
+done
 expect 'GitHub did not accept this token'
 adb shell svc wifi disable; adb shell svc data disable; sleep 3
 connect 2
