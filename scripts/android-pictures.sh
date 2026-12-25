@@ -29,5 +29,9 @@ screens="opening home loading quiet partial repos repo checks files code activit
 for mode in light dark; do for s in $screens; do shoot "$mode-$s" "$s" "$mode"; if [ "$mode" = light ] && [ "$s" != opening ]; then inspect "$s"; fi; done; done
 adb shell settings put system font_scale 1.8
 for s in home repo settings connect quiet pull merge token stage; do shoot "large-$s" "$s" light; inspect "large-$s"; done
+# The end of the longest page, so that every row of it has been checked in full.
+shoot large-settings-end settings light
+for _ in 1 2 3 4; do adb shell input swipe 500 1700 500 500 200; done
+sleep 1; adb exec-out screencap -p > "$out/large-settings-end.png"; inspect large-settings-end
 adb shell settings put system font_scale 1.0
 exit "$problems"
