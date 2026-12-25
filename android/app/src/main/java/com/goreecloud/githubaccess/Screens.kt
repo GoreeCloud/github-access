@@ -295,7 +295,7 @@ internal fun InboxScreen(items: List<JSONObject>?, status: String, loading: Bool
 @Composable
 internal fun SettingRow(icon: Int, title: String, text: String, checked: Boolean, enabled: Boolean = true, change: (Boolean) -> Unit) {
     val b = LocalBlue.current
-    Row(Modifier.fillMaxWidth().toggleable(checked, enabled, Role.Switch, change).padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = change).padding(horizontal = 20.dp, vertical = 12.dp), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
         Glyph(icon, tint = b.link)
         Column(Modifier.weight(1f)) {
             Text(title, color = b.text, style = MaterialTheme.typography.titleMedium)
