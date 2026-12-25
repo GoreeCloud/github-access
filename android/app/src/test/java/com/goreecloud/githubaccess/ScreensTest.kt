@@ -52,6 +52,12 @@ class ScreensTest {
         assertEquals("7 workflow runs in 7 days (1 of 2 repositories)", activityTotals(null, WorkflowOverview(7, 1, 2, 2, false)))
     }
 
+    @Test fun onlyAnOldAnswerIsReadAgainOnReturn() {
+        assertFalse(isStale(0, STALE_AFTER_MS * 5))
+        assertFalse(isStale(1000, 1000 + STALE_AFTER_MS - 1))
+        assertTrue(isStale(1000, 1000 + STALE_AFTER_MS))
+    }
+
     @Test fun sizesReadNaturally() {
         assertEquals("512 bytes", fileSize(512))
         assertEquals("34 KB", fileSize(34523))

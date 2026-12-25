@@ -10,6 +10,8 @@ Developer preview. There is no signed or Stable release.
 - Android 0.2.0-dev: every screen rebuilt from the blue drawings approved on December 24, 2026 ([#18](https://github.com/GoreeCloud/github-access/pull/18)).
   - Home answers "what needs me now": failed checks on the default branch first, then open pull requests with their result. It says how many repositories were checked and never shows an unknown result as passed.
   - A repository lists its open pull requests, checks, branches and commits. Tapping one opens it on GitHub.
+  - Pull down to read everything again. After ten minutes away, the app does it by itself.
+  - A token that GitHub refuses is reported as refused, and one typed without a connection is kept in the field.
   - Files open as a full screen with a way back, not in a dialog.
   - New screens for no connection, no permission, loading and nothing to do.
   - Settings groups profile, look, privacy, repositories and support. "Report a problem" opens a public GitHub page only after a tap.

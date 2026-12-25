@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -34,7 +36,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+/** Home answers "what needs me now", so an answer older than this is read again when the app comes back. */
+internal const val STALE_AFTER_MS = 10 * 60 * 1000L
+internal fun isStale(leftAt: Long, now: Long) = leftAt > 0 && now - leftAt >= STALE_AFTER_MS
+
 class MainActivity : ComponentActivity() {
+    private var returns by mutableIntStateOf(0)
+    private var leftAt = 0L
+
+    override fun onStart() {
+        super.onStart()
+        if (isStale(leftAt, SystemClock.elapsedRealtime())) returns++
+    }
+
+    override fun onStop() {
+        leftAt = SystemClock.elapsedRealtime()
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setCaptureProtection(window, true)
@@ -52,6 +71,7 @@ class MainActivity : ComponentActivity() {
                     saveBlockAll = { privacy.edit().putBoolean("protect_all_screens", it).apply() },
                     protect = { setCaptureProtection(window, it) },
                     paleTop = { paleTop = it },
+                    returns = returns,
                 )
             }
         }
@@ -67,8 +87,9 @@ internal fun ComponentActivity.styleBars(dark: Boolean, paleTop: Boolean) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit, blockAll: Boolean, saveBlockAll: (Boolean) -> Unit, protect: (Boolean) -> Unit, paleTop: (Boolean) -> Unit) {
+private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit, blockAll: Boolean, saveBlockAll: (Boolean) -> Unit, protect: (Boolean) -> Unit, paleTop: (Boolean) -> Unit, returns: Int) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
@@ -155,7 +176,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
         }
     }
 
-    LaunchedEffect(token, refresh, restored) {
+    LaunchedEffect(token, refresh, restored, returns) {
         if (token.isBlank() || !restored) return@LaunchedEffect
         busy = true; error = ""
         try {
@@ -377,7 +398,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
             BackHandler(tab != "Home") { tab = "Home" }
             Scaffold(containerColor = LocalBlue.current.ground, contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = { BottomBar(tab) { focus.clearFocus(); focusSearch = false; tab = it } }) { padding ->
                 val under = PaddingValues(bottom = padding.calculateBottomPadding())
-                when (tab) {
+                PullToRefreshBox(busy && connected && needs != null, { if (!busy) refresh++ }) { when (tab) {
                     "Home" -> HomeScreen(needs, progress, error.ifBlank { null }, under, { focusSearch = true; tab = "Repos" }, { refresh++ }, { item -> repoNamed(item.repo)?.let { openRepo(it, if (item.number == null) "Checks" else "Pull requests") } ?: openWeb(item.url) }, { name -> repoNamed(name)?.let { openRepo(it) } }) { tab = "Repos" }
                     "Repos" -> ReposScreen(
                         repos.filter { visibilityMatches(filter, it.optBoolean("private"), it.optBoolean("archived")) }.let { list -> if (byName) list.sortedBy { it.words("name").lowercase() } else list },
@@ -387,7 +408,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
                     "Activity" -> ActivityScreen(events, events == null && !offline, totals, under, { refresh++ }) { e -> e.optJSONObject("repo")?.words("name")?.let { repoNamed(it) }?.let { repo -> { openRepo(repo) } } }
                     "Inbox" -> InboxScreen(inbox, inboxStatus, inboxStatus == "Not loaded", browserMissing, under, { refresh++ }, { openWeb("https://github.com/notifications") }) { tab = "Settings" }
                     else -> SettingsScreen(SettingsView(login, photo, ownPhoto, photoBusy, photoError.ifBlank { error }, appearance, screenshotsBlocked, changesAllowed, busy, version), actions, under)
-                }
+                } }
             }
         }
     }
