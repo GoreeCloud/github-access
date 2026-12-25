@@ -20,13 +20,13 @@ const Steps=({steps,none})=>!steps?<p className="soft">{refused}</p>:!steps.leng
 const Talk=({said,none})=>!said?<p className="soft">GitHub did not share the comments.</p>:!said.length?<p className="soft">{none}</p>:<ul className="talk">{said.map((s,i)=><li key={i}><strong>{s.who}</strong> <small>{ago(s.at)}</small><p>{s.text}</p></li>)}</ul>;
 
 /** The frame around every page at the right: a way back, the menu, the picture, the title, the content and the actions. */
-export function Panel({label,over,title,facts,back,menu=[],profile,children,foot,message,deep}){
+export function Panel({label,over,title,facts,back,menu=[],profile,children,foot,message,wrong,deep}){
  const head=useRef(null);
  useEffect(()=>{if(!matchMedia('(min-width:850px)').matches)head.current?.focus()},[]);
  return <section className="panel" aria-label={label??title}>
   <div className="panel-top"><button type="button" className={'round plain back'+(deep?' deep':'')} aria-label="Back" onClick={back}><Icon name="back" size={24}/></button><span className="grow"/><More entries={menu}/>{profile}</div>
   <div className="panel-head">{over&&<p className="over">{over}</p>}<h2 ref={head} tabIndex={-1}>{title}</h2>{facts}</div>
-  <div className="panel-body">{message&&<Notice>{message}</Notice>}{children}</div>
+  <div className="panel-body">{message&&<Notice good={!wrong}>{message}</Notice>}{children}</div>
   {foot&&<div className="foot">{foot}</div>}
  </section>;
 }
@@ -103,7 +103,7 @@ export const FilesPage=({token,repo,back,profile})=><CodeExplorer key={repo.full
 export const ABILITIES=[['read','Read code and files','Used by Repositories','Contents: read'],['merge','Merge pull requests','Used by Home','Contents: write and Pull requests: write'],['write','Write comments and issues','Used by Home','Issues: write and Pull requests: write'],['rerun','Run checks again','Used by Home','Actions: write'],['stage','Set the stage of a repository','Used by Repositories','Administration: write'],['alerts','See security alerts','Used by Home','Dependabot alerts: read'],['inbox','Read your inbox','Used by Inbox',null]];
 export function TokenPage({may,ends,busy,error,manage,back,check,change,profile}){
  useEffect(()=>{if(!Object.keys(may).length)check()},[]);
- return <Panel deep title="What your token can do" facts={<p className="about">{ends?'Ends on '+ends:'GitHub gives no end date'}</p>} back={back} profile={profile} message={error}
+ return <Panel deep title="What your token can do" facts={<p className="about">{ends?'Ends on '+ends:'GitHub gives no end date'}</p>} back={back} profile={profile} message={error} wrong
   foot={<><button type="button" className="main" onClick={change}>Change the token</button><button type="button" className="quiet" disabled={busy} onClick={check}>{busy?'Checking…':'Check again'}</button></>}>
   <ul className="able">{ABILITIES.map(([id,label,used,needs])=><li key={id}><Mark mark={may[id]===true?'passed':may[id]===false?'locked':'quiet'} size={26}/><span><strong>{label}</strong><small>{may[id]===true?used:may[id]===false?needs?`Needs “${needs}”`:'Needs a classic token':busy?'Checking…':'Not known yet'}</small></span></li>)}</ul>
   <p className="soft">{manage?'The app asks GitHub with requests that cannot change anything.':'The app is read only, so only reading was checked. You can allow changes in Settings.'}</p>

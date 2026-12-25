@@ -21,7 +21,11 @@ export function resultWords(conclusion,status){
  const word=(conclusion||status||'running').replaceAll('_',' ');
  return word[0].toUpperCase()+word.slice(1);
 }
-const step=i=>({mark:resultMark(i.conclusion),name:i.name||'Check',note:resultWords(i.conclusion,i.status)});
+/** GitHub names a borrowed step after its exact version: "Run actions/checkout@3d3c42e…". The version says nothing to a person. */
+export const stepName=name=>(name??'').replace(/^((?:Post )?Run [\w.-]+\/[\w./-]+)@[\w.-]+$/,'$1')||'Check';
+/** What failed comes first. Everything else keeps its order. */
+export const failedFirst=steps=>[...steps].sort((a,b)=>(b.mark==='failed')-(a.mark==='failed'));
+const step=i=>({mark:resultMark(i.conclusion),name:stepName(i.name),note:resultWords(i.conclusion,i.status)});
 const said=(c,extra='')=>({who:(c.user?.login||'Someone')+extra,at:c.created_at,text:plain(c.body)});
 const positive=n=>{if(!Number.isSafeInteger(n)||n<=0)throw Error('Invalid number');return n};
 /** A refused part stays null, so that it is never shown as an empty one. Only a lost sign-in ends the page. */
@@ -31,7 +35,7 @@ const comments=(request,repo,n)=>optional(request(`${repoPath(repo)}/issues/${n}
 export async function pullPage(request,repo,number){
  const p=await request(repoPath(repo)+'/pulls/'+positive(number)),sha=p.head?.sha??'';
  if(!/^[a-f0-9]{40}$/.test(sha))throw Error('Invalid commit identity');
- const [checks,talk]=await Promise.all([optional(request(`${repoPath(repo)}/commits/${sha}/check-runs?per_page=50`).then(d=>d.check_runs.map(step))),comments(request,repo,number)]);
+ const [checks,talk]=await Promise.all([optional(request(`${repoPath(repo)}/commits/${sha}/check-runs?per_page=50`).then(d=>failedFirst(d.check_runs.map(step)))),comments(request,repo,number)]);
  return {kind:'pull',repo,number,title:p.title||'Pull request #'+number,state:p.merged?'merged':p.state!=='open'?'closed':p.draft?'draft':'ready',sha,from:p.head.ref??'',base:p.base?.ref??'',files:p.changed_files??0,body:plain(p.body),conflicts:p.mergeable==null?null:!p.mergeable,checks,comments:talk,url:p.html_url};
 }
 export async function issuePage(request,repo,number){
@@ -44,7 +48,7 @@ export async function runPage(request,repo,run,log){
  const [r,jobs]=await Promise.all([request(path),optional(request(path+'/jobs?per_page=50').then(d=>d.jobs))]);
  const failed=jobs?.find(j=>resultMark(j.conclusion)==='failed');
  return {kind:'run',repo,run,title:(r.name||'Workflow')+' '+resultWords(r.conclusion,r.status).toLowerCase(),branch:r.head_branch??'',at:r.created_at,mark:resultMark(r.conclusion),
-  steps:jobs&&(failed?(failed.steps??[]).filter(s=>s.conclusion!=='skipped').map(step):jobs.map(step)),log:failed?await optional(log(repo,failed.id))??[]:[],url:r.html_url};
+  steps:jobs&&failedFirst((failed?(failed.steps??[]).filter(s=>s.conclusion!=='skipped'):jobs).map(step)),log:failed?await optional(log(repo,failed.id))??[]:[],url:r.html_url};
 }
 export const changedFiles=async(request,repo,number)=>(await request(`${repoPath(repo)}/pulls/${positive(number)}/files?per_page=100`)).map(f=>({name:f.filename,added:f.additions,removed:f.deletions,patch:f.patch||null}));
 

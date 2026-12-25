@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {changedFiles,eventRow,issuePage,licenseOf,newestRelease,placeHash,plain,pullPage,readPlace,repoDetails,runPage,stageOf} from './pages.js';
+import {failedFirst,stepName,changedFiles,eventRow,issuePage,licenseOf,newestRelease,placeHash,plain,pullPage,readPlace,repoDetails,runPage,stageOf} from './pages.js';
 import {allowedPath} from '../session.mjs';
 
 const sha='a'.repeat(40),refuse=status=>Promise.reject(Object.assign(Error('x'),{status}));
@@ -20,7 +20,7 @@ test('refused parts stay apart from empty ones, and every read is on the server 
  assert.deepEqual((await issuePage(i.request,'a/b',6)).said.map(s=>[s.who,s.text]),[['me opened this','No description.'],['you','Yes']]);
  const r=table({'/repos/a/b/actions/runs/9':{name:'CI',conclusion:'failure',head_branch:'main'},'/repos/a/b/actions/runs/9/jobs?per_page=50':{jobs:[{id:1,name:'Web',conclusion:'success'},{id:2,name:'Android',conclusion:'failure',steps:[{name:'Set up',conclusion:'success'},{name:'Cache',conclusion:'skipped'},{name:'Package',conclusion:'failure'}]}]}});
  const logs=[],run=await runPage(r.request,'a/b',9,async(...a)=>{logs.push(a);return ['BUILD FAILED']});
- assert.deepEqual([run.title,run.steps.map(s=>s.name),run.log,logs],['CI failed',['Set up','Package'],['BUILD FAILED'],[['a/b',2]]]);
+ assert.deepEqual([run.title,run.steps.map(s=>s.name),run.log,logs],['CI failed',['Package','Set up'],['BUILD FAILED'],[['a/b',2]]]);
  const d=table({'/repos/a/b/issues?state=open&sort=updated&direction=desc&per_page=50':[{number:1},{number:2,pull_request:{}}],'/repos/a/b/releases?per_page=20':[]});
  const details=await repoDetails(d.request,'a/b');
  assert.deepEqual([details.pulls,details.issues.map(x=>x.number),details.releases],[null,[1],[]]);
@@ -46,4 +46,11 @@ test('events open the right page and keep their number',()=>{
  assert.equal(e('IssuesEvent',{action:'closed',issue:{number:6,title:'Back'}}).what,'Closed issue #6');
  assert.equal(e('IssueCommentEvent',{issue:{number:7,pull_request:{}}}).item.kind,'pull');
  assert.deepEqual([e('PushEvent',{}).title,e('PushEvent',{}).item],['Pushed commits',null]);
+});
+test('failures come first and step names are short',()=>{
+ assert.deepEqual(failedFirst([{mark:'passed',name:'a'},{mark:'failed',name:'b'},{mark:'quiet',name:'c'},{mark:'failed',name:'d'}]).map(s=>s.name),['b','d','a','c']);
+ assert.equal(stepName('Run actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'),'Run actions/checkout');
+ assert.equal(stepName('Post Run gradle/actions/setup-gradle@v4.1'),'Post Run gradle/actions/setup-gradle');
+ assert.equal(stepName('Run npm install x@1.2'),'Run npm install x@1.2');
+ assert.equal(stepName(null),'Check');
 });
