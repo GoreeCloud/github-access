@@ -66,13 +66,17 @@ export function allowedPath(raw,method){
  let parts;try{parts=pathname.split('/').slice(1).map(decodeURIComponent)}catch{return false}
  if(parts.some(p=>!p||p==='.'||p==='..'||/[\\\u0000-\u001f\u007f]/.test(p)))return false;
  const params=new URLSearchParams(query);
- if([...params.keys()].some(k=>!['sort','affiliation','per_page','page','q','ref'].includes(k)||params.getAll(k).length!==1))return false;
+ if([...params.keys()].some(k=>!['sort','affiliation','per_page','page','q','ref','branch','status','state','direction'].includes(k)||params.getAll(k).length!==1))return false;
  const simple=/^[A-Za-z0-9_.-]+$/;
  if(method==='POST')return pathname==='/user/repos'&&!query;
  if(parts[0]==='repos'&&parts.length>=3&&simple.test(parts[1])&&simple.test(parts[2])){
   if(method==='DELETE'||method==='PATCH')return parts.length===3&&!query&&pathname==='/repos/'+parts[1]+'/'+parts[2];
   if(method!=='GET')return false;
-  return parts.length===3||(parts.length===4&&['branches','commits','contents'].includes(parts[3]))||(parts.length===5&&parts[3]==='commits')||(parts.length>=5&&parts[3]==='contents'&&parts.slice(4).every(p=>!p.includes('/')))||(parts.length===5&&parts[3]==='actions'&&parts[4]==='runs');
+  return parts.length===3||(parts.length===4&&['branches','commits','contents','pulls'].includes(parts[3]))||(parts.length===5&&parts[3]==='commits')||(parts.length>=5&&parts[3]==='contents'&&parts.slice(4).every(p=>!p.includes('/')))||(parts.length===5&&parts[3]==='actions'&&parts[4]==='runs')
+   // One pull request, the checks of one commit, and the jobs of one run. Nothing below them.
+   ||(parts.length===5&&parts[3]==='pulls'&&/^[1-9][0-9]{0,9}$/.test(parts[4]))
+   ||(parts.length===6&&parts[3]==='commits'&&/^[a-f0-9]{40}$/.test(parts[4])&&parts[5]==='check-runs')
+   ||(parts.length===7&&parts[3]==='actions'&&parts[4]==='runs'&&/^[1-9][0-9]{0,15}$/.test(parts[5])&&parts[6]==='jobs');
  }
  return method==='GET'&&(['/user','/user/repos','/notifications','/search/issues'].includes(pathname)||(parts.length===3&&parts[0]==='users'&&/^[A-Za-z0-9-]+$/.test(parts[1])&&parts[2]==='events'));
 }

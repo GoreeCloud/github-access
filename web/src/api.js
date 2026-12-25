@@ -2,7 +2,7 @@ const base = 'https://api.github.com';
 export const SERVER_SESSION='server-session';
 export async function sessionRequest(method='GET',data){
  const res=await fetch('/api/session',{method,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-GC-Client':'1',...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
- if(!res.ok)throw Error('Session request failed ('+res.status+'). Check GitHub credentials or server availability.');
+ if(!res.ok)throw Object.assign(Error('Session request failed ('+res.status+'). Check GitHub credentials or server availability.'),{status:res.status});
  return res.status===204?null:res.json();
 }
 export function repoPath(fullName) {
@@ -30,7 +30,7 @@ export function createApi(token, fetcher=fetch, allowWrites=false) {
   if(url.origin!==base) throw Error('Invalid API origin');
   const server=token===SERVER_SESSION;
   const res = await fetcher(server?'/api/github'+url.pathname+url.search:url,{method,redirect:'error',cache:'no-store',credentials:'same-origin',headers:{...(server?{'X-GC-Client':'1'}:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}),...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
-  if(!res.ok) throw Error('GitHub request failed ('+res.status+'). Check permissions and rate limits.');
+  if(!res.ok) throw Object.assign(Error('GitHub request failed ('+res.status+'). Check permissions and rate limits.'),{status:res.status});
   return res.status===204 ? null : res.json();
  }
  async function pages(path) {
@@ -72,5 +72,16 @@ export function createApi(token, fetcher=fetch, allowWrites=false) {
   ]);
   return {branches:sections[0].status==='fulfilled'&&Array.isArray(sections[0].value)?sections[0].value:null,commits:sections[1].status==='fulfilled'&&Array.isArray(sections[1].value)?sections[1].value:null,runs:sections[2].status==='fulfilled'&&Array.isArray(sections[2].value.workflow_runs)?sections[2].value.workflow_runs:null};
  }
- return {request,pages,inspect,snapshot,browse,create:(name,description,isPrivate)=>request('/user/repos','POST',{name,description,private:isPrivate,auto_init:true}),archive:async(name,id)=>{if(!allowWrites)throw Error('Read-only session');await verifyTarget(name,id);return request(repoPath(name),'PATCH',token===SERVER_SESSION?{expectedId:id}:{archived:true})},remove:(name,confirmation,id)=>{if(!allowWrites)throw Error('Read-only session');if(name!==confirmation)throw Error('Repository name must match exactly');return verifyTarget(name,id).then(()=>request(repoPath(name),'DELETE',token===SERVER_SESSION?{expectedId:id,confirmation}:undefined))}};
+ const listed=promise=>promise.then(v=>Array.isArray(v)?v:null,()=>null);
+ const openPulls=name=>listed(request(repoPath(name)+'/pulls?state=open&sort=updated&direction=desc&per_page=30'));
+ const number=n=>{if(!Number.isSafeInteger(n)||n<=0)throw Error('Invalid number');return n};
+ // The text and the checks of one pull request. checks is null when GitHub does not share them.
+ async function pull(name,n){
+  const p=await request(repoPath(name)+'/pulls/'+number(n));
+  if(!/^[a-f0-9]{40}$/.test(p.head?.sha??''))throw Error('Invalid commit identity');
+  const checks=await listed(request(repoPath(name)+'/commits/'+p.head.sha+'/check-runs?per_page=50').then(d=>d.check_runs));
+  return {body:typeof p.body==='string'?p.body:'',from:p.head.ref??'',to:p.base?.ref??'',checks};
+ }
+ const jobs=(name,run)=>listed(request(repoPath(name)+'/actions/runs/'+number(run)+'/jobs?per_page=50').then(d=>d.jobs));
+ return {request,pages,inspect,openPulls,pull,jobs,snapshot,browse,create:(name,description,isPrivate)=>request('/user/repos','POST',{name,description,private:isPrivate,auto_init:true}),archive:async(name,id)=>{if(!allowWrites)throw Error('Read-only session');await verifyTarget(name,id);return request(repoPath(name),'PATCH',token===SERVER_SESSION?{expectedId:id}:{archived:true})},remove:(name,confirmation,id)=>{if(!allowWrites)throw Error('Read-only session');if(name!==confirmation)throw Error('Repository name must match exactly');return verifyTarget(name,id).then(()=>request(repoPath(name),'DELETE',token===SERVER_SESSION?{expectedId:id,confirmation}:undefined))}};
 }

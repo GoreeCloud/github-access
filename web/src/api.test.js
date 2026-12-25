@@ -45,3 +45,16 @@ test('appearance defaults to light and only explicit dark is retained',async()=>
  for(const value of [undefined,null,'system','invalid','light'])assert.equal(normalizeTheme(value),'light');
  assert.equal(normalizeTheme('dark'),'dark');
 });
+
+test('one pull request and one run are read by number, and refused checks stay unknown',async()=>{
+ const sha='b'.repeat(40),calls=[];
+ const api=createApi('fixture',async u=>{calls.push(u.pathname+u.search);if(u.pathname.endsWith('/check-runs'))return {ok:false,status:403};return {ok:true,status:200,json:async()=>u.pathname.endsWith('/jobs')?{jobs:[{name:'Build'}]}:{body:null,head:{sha,ref:'fix/x'},base:{ref:'main'}}}});
+ assert.deepEqual(await api.pull('a/b',46),{body:'',from:'fix/x',to:'main',checks:null});
+ assert.deepEqual(await api.jobs('a/b',9),[{name:'Build'}]);
+ assert.deepEqual(calls,['/repos/a/b/pulls/46','/repos/a/b/commits/'+sha+'/check-runs?per_page=50','/repos/a/b/actions/runs/9/jobs?per_page=50']);
+ for(const n of [0,-1,1.5,'46',NaN])await assert.rejects(api.pull('a/b',n));
+});
+test('failed requests carry their status',async()=>{
+ const api=createApi('fixture',async()=>({ok:false,status:401}));
+ await assert.rejects(api.request('/user'),e=>e.status===401);
+});

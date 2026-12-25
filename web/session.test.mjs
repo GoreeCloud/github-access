@@ -24,6 +24,14 @@ test('allowlist rejects external paths, traversal and unapproved operations',()=
  assert.equal(allowedPath('/repos/a/b','DELETE'),true);
  assert.equal(allowedPath('/repos/a/b/hooks','POST'),false);
 });
+test('allowlist opens only the reads that the new screens need',()=>{
+ const sha='a'.repeat(40);
+ for(const path of ['/repos/a/b/pulls?state=open&sort=updated&direction=desc&per_page=30','/repos/a/b/pulls/46','/repos/a/b/commits/'+sha+'/check-runs?per_page=50','/repos/a/b/actions/runs/123/jobs?per_page=50','/repos/a/b/actions/runs?branch=main&status=completed&per_page=20']){
+  assert.equal(allowedPath(path,'GET'),true,path);
+  for(const method of ['POST','PUT','PATCH','DELETE'])assert.equal(allowedPath(path,method),false,method+' '+path);
+ }
+ for(const path of ['/repos/a/b/pulls/46/merge','/repos/a/b/pulls/46/files','/repos/a/b/pulls/0','/repos/a/b/pulls/x','/repos/a/b/commits/main/check-runs','/repos/a/b/commits/'+sha+'/status','/repos/a/b/actions/runs/123','/repos/a/b/actions/runs/123/logs','/repos/a/b/actions/runs/x/jobs','/repos/a/b/actions/secrets','/repos/a/b/actions/runs/123/jobs/4','/repos/a/b/pulls?state=open&state=all','/repos/a/b/pulls?creator=x'])assert.equal(allowedPath(path,'GET'),false,path);
+});
 test('HTTP session cookie, CSRF, restart restoration, write checks and logout',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'gca-test-'));const key=randomBytes(32);let calls=[];
  const provider=async(url,options)=>{
