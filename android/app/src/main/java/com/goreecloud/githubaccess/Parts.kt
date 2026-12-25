@@ -1,5 +1,8 @@
 package com.goreecloud.githubaccess
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -151,6 +154,9 @@ internal val places = listOf(
 @Composable
 internal fun BottomBar(selected: String, onSelect: (String) -> Unit) {
     val b = LocalBlue.current
+    // Five labels share one line, so they stop growing at 130 percent. Everything else follows the phone's text size.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1.3f))) {
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), Alignment.Center) {
         Row(Modifier.widthIn(max = 560.dp).fillMaxWidth().shadow(6.dp, RoundedCornerShape(26.dp)).clip(RoundedCornerShape(26.dp)).background(b.bar).padding(6.dp).selectableGroup()) {
             for (place in places) {
@@ -165,5 +171,6 @@ internal fun BottomBar(selected: String, onSelect: (String) -> Unit) {
                 }
             }
         }
+    }
     }
 }

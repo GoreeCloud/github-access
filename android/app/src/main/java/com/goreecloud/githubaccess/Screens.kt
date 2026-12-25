@@ -137,8 +137,8 @@ internal fun ReposScreen(
             item(key = "filters") {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                     listOf("All", "Public", "Private", "Archived").forEach { Choice(it, filter == it) { onFilter(it) } }
-                    TextButton(onSort) { Text(if (byName) "By name" else "Newest first", style = MaterialTheme.typography.labelMedium) }
                 }
+                TextButton(onSort, Modifier.padding(start = 8.dp)) { Text(if (byName) "Sorted by name" else "Newest first", color = b.link, style = MaterialTheme.typography.labelMedium) }
             }
             if (repos.isEmpty()) item { Note("No repositories here. Choose another filter.") }
             itemsIndexed(repos, key = { _, r -> r.optLong("id") }) { _, r -> RepoRow(r) { onOpen(r) } }
