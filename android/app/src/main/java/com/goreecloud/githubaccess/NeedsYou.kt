@@ -1,0 +1,208 @@
+package com.goreecloud.githubaccess
+
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import org.json.JSONObject
+
+/** What waits for the owner: failed checks on default branches, and open pull requests. */
+internal const val NEEDS_REPO_LIMIT = 30
+internal const val NEEDS_PULL_LIMIT = 50
+
+internal enum class Mark { FAILED, WAITING, PASSED, QUIET }
+
+internal data class WaitingItem(
+    val mark: Mark,
+    val title: String,
+    val repo: String,
+    val number: Int?,
+    val note: String,
+    val at: String,
+    val url: String,
+)
+
+internal data class RepoHealth(val repo: String, val failed: List<WaitingItem>, val anyPassed: Boolean)
+
+internal data class NeedsYou(
+    val items: List<WaitingItem>,
+    val well: List<String>,
+    val checkedRepos: Int,
+    val eligibleRepos: Int,
+    val pullsKnown: Boolean,
+    val morePulls: Boolean,
+    /** Only the pull requests that GitHub gave a result for. A missing one is unknown, not passed. */
+    val checks: Map<String, Boolean> = emptyMap(),
+) {
+    val complete: Boolean get() = pullsKnown && !morePulls && checkedRepos == eligibleRepos
+    val failures: Int get() = items.count { it.mark == Mark.FAILED }
+    val waiting: Int get() = items.count { it.mark == Mark.WAITING }
+
+    fun headline(): String = when {
+        items.isEmpty() && complete -> "Nothing needs you"
+        items.isEmpty() -> "Nothing found so far"
+        items.size == 1 -> "One thing needs you"
+        else -> numberWord(items.size) + " things need you"
+    }
+
+    fun summary(): String {
+        val parts = buildList {
+            if (failures > 0) add(if (failures == 1) "one failed check" else numberWord(failures).lowercase() + " failed checks")
+            if (waiting > 0) add(if (waiting == 1) "one pull request" else numberWord(waiting).lowercase() + " pull requests")
+        }
+        if (parts.isEmpty()) return if (complete) "All checks passed. No pull requests are waiting." else "Not everything could be checked."
+        return parts.joinToString(", ").replaceFirstChar { it.uppercase() }
+    }
+
+    /** Said out loud whenever the answer is not the whole answer. */
+    fun coverage(): String? {
+        if (complete) return null
+        val parts = buildList {
+            if (checkedRepos < eligibleRepos) add("Checks were read for $checkedRepos of $eligibleRepos repositories.")
+            if (!pullsKnown) add("Pull requests could not be read.")
+            if (morePulls) add("Only the $NEEDS_PULL_LIMIT newest pull requests are listed.")
+        }
+        return parts.joinToString(" ")
+    }
+}
+
+private val words = listOf("No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten")
+internal fun numberWord(value: Int): String = words.getOrNull(value) ?: value.toString()
+
+internal fun ago(raw: String, now: Instant = Instant.now()): String {
+    val then = runCatching { Instant.parse(raw) }.getOrNull() ?: return "Time unknown"
+    val minutes = Duration.between(then, now).toMinutes()
+    return when {
+        minutes < 1 -> "just now"
+        minutes < 60 -> "$minutes min ago"
+        minutes < 24 * 60 -> (minutes / 60).let { if (it == 1L) "1 hr ago" else "$it hrs ago" }
+        else -> (minutes / (24 * 60)).let { if (it == 1L) "yesterday" else "$it days ago" }
+    }
+}
+
+private fun login(value: String): String {
+    require(value.matches(Regex("[A-Za-z0-9-]{1,39}"))) { "Invalid account" }
+    return value
+}
+
+internal fun openPullsPath(account: String, status: String? = null): String {
+    require(status == null || status in listOf("success", "failure")) { "Invalid status" }
+    val query = "user:${login(account)} is:open is:pr archived:false" + if (status == null) "" else " status:$status"
+    return "/search/issues?q=" + encodeSegment(query) + "&sort=updated&per_page=" + (if (status == null) NEEDS_PULL_LIMIT else 100)
+}
+
+internal fun defaultBranchRunsPath(repo: String, branch: String): String {
+    require(branch.isNotEmpty() && branch.length <= 255 && branch.none { it.code < 32 || it.code == 127 }) { "Invalid branch" }
+    return repoPath(repo) + "/actions/runs?branch=" + encodeSegment(branch) + "&status=completed&per_page=20"
+}
+
+internal fun repoOfIssue(issue: JSONObject): String {
+    val name = issue.optString("repository_url").substringAfter("https://api.github.com/repos/", "")
+    repoPath(name)
+    return name
+}
+
+internal fun pullKey(repo: String, number: Int) = repo.lowercase() + "#" + number
+
+internal fun shortName(repo: String) = repo.substringAfter('/')
+
+/** The newest finished run of each workflow decides. An older failure that was fixed does not count. */
+internal fun repoHealth(repo: String, branch: String, runs: List<JSONObject>): RepoHealth {
+    val latest = runs.sortedByDescending { it.optString("created_at") }.distinctBy { it.optLong("workflow_id") }
+    val failed = latest.filter { it.optString("conclusion") in listOf("failure", "timed_out", "startup_failure") }.map {
+        WaitingItem(
+            mark = Mark.FAILED,
+            title = it.optString("name").ifBlank { "Workflow" } + " failed",
+            repo = repo,
+            number = null,
+            note = shortName(repo) + " · " + ago(it.optString("created_at")),
+            at = it.optString("created_at"),
+            url = it.optString("html_url"),
+        )
+    }
+    return RepoHealth(repo, failed, latest.any { it.optString("conclusion") == "success" })
+}
+
+internal fun pullItem(issue: JSONObject, passed: Set<String>?, failed: Set<String>?): WaitingItem {
+    val repo = repoOfIssue(issue)
+    val number = issue.getInt("number")
+    val key = pullKey(repo, number)
+    val broken = failed != null && key in failed
+    val checks = when {
+        broken -> " · checks failed"
+        passed != null && key in passed -> " · checks passed"
+        else -> ""
+    }
+    return WaitingItem(
+        mark = if (broken) Mark.FAILED else Mark.WAITING,
+        title = issue.optString("title").ifBlank { "Pull request #$number" },
+        repo = repo,
+        number = number,
+        note = shortName(repo) + " #" + number + checks + if (issue.optBoolean("draft")) " · draft" else "",
+        at = issue.optString("updated_at"),
+        url = issue.optString("html_url"),
+    )
+}
+
+internal fun assembleNeeds(pulls: List<WaitingItem>?, morePulls: Boolean, health: List<RepoHealth?>, eligible: Int): NeedsYou {
+    val known = health.filterNotNull()
+    val items = (known.flatMap { it.failed } + pulls.orEmpty())
+        .sortedWith(compareBy<WaitingItem> { it.mark != Mark.FAILED }.thenByDescending { it.at })
+    return NeedsYou(
+        items = items,
+        well = known.filter { it.failed.isEmpty() && it.anyPassed }.map { it.repo },
+        checkedRepos = known.size,
+        eligibleRepos = eligible,
+        pullsKnown = pulls != null,
+        morePulls = morePulls,
+    )
+}
+
+/** repos: full name to default branch, newest first. progress is called with the number of repositories read so far. */
+internal suspend fun loadNeeds(
+    api: NeedsSource,
+    account: String,
+    repos: List<Pair<String, String>>,
+    progress: (Int, Int) -> Unit,
+): NeedsYou = coroutineScope {
+    suspend fun <T> orNull(block: () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+    val chosen = repos.distinctBy { it.first }.take(NEEDS_REPO_LIMIT)
+    progress(0, chosen.size)
+    val open = async(Dispatchers.IO) { orNull { api.openPulls(account, null) } }
+    val passed = async(Dispatchers.IO) { orNull { api.openPulls(account, "success") } }
+    val broken = async(Dispatchers.IO) { orNull { api.openPulls(account, "failure") } }
+    val health = mutableListOf<RepoHealth?>()
+    // Four at a time, so that a refresh stays well inside GitHub's limits.
+    for (batch in chosen.chunked(4)) {
+        health += batch.map { (repo, branch) ->
+            async(Dispatchers.IO) { orNull { repoHealth(repo, branch, api.defaultBranchRuns(repo, branch)) } }
+        }.awaitAll()
+        progress(health.size, chosen.size)
+    }
+    fun keys(found: PullSearch?) = found?.items?.map { pullKey(repoOfIssue(it), it.getInt("number")) }?.toSet()
+    val found = open.await()
+    val passedKeys = keys(passed.await())
+    val brokenKeys = keys(broken.await())
+    assembleNeeds(
+        pulls = found?.items?.map { pullItem(it, passedKeys, brokenKeys) },
+        morePulls = found != null && (found.incomplete || found.total > found.items.size),
+        health = health,
+        eligible = repos.distinctBy { it.first }.size,
+    ).copy(checks = passedKeys.orEmpty().associateWith { true } + brokenKeys.orEmpty().associateWith { false })
+}
+
+internal data class PullSearch(val items: List<JSONObject>, val total: Int, val incomplete: Boolean)
+
+internal interface NeedsSource {
+    fun openPulls(account: String, status: String?): PullSearch
+    fun defaultBranchRuns(repo: String, branch: String): List<JSONObject>
+}

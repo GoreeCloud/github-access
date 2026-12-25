@@ -1,12 +1,24 @@
 # GitHub Access — Changelog
 
-**Internal document revision:** rev.2  
-**Last edited:** 2026-12-24T07:41:47-06:00
+**Internal document revision:** rev.3  
+**Last edited:** 2026-12-25T08:21:15-06:00
 
 Developer preview. There is no signed or Stable release.
 
 ## Unreleased
 
+- Android 0.2.0-dev: every screen rebuilt from the blue drawings approved on December 24, 2026 ([#18](https://github.com/GoreeCloud/github-access/pull/18)).
+  - Home answers "what needs me now": failed checks on the default branch first, then open pull requests with their result. It says how many repositories were checked and never shows an unknown result as passed.
+  - A repository lists its open pull requests, checks, branches and commits. Tapping one opens it on GitHub.
+  - Pull down to read everything again. After ten minutes away, the app does it by itself.
+  - A token that GitHub refuses is reported as refused, and one typed without a connection is kept in the field.
+  - Files open as a full screen with a way back, not in a dialog.
+  - New screens for no connection, no permission, loading and nothing to do.
+  - Settings groups profile, look, privacy, repositories and support. "Report a problem" opens a public GitHub page only after a tap.
+  - New app icon, one-color icon and start screen, all made from the approved drawing by `scripts/verify-brand.mjs`.
+  - Stars and forks are no longer shown.
+- Web: the tab icon is the new app icon. The web interface itself still has the earlier look.
+- Development: a separate preview app with made-up data and no network permission makes pictures of every screen on each pull request.
 - Web: on phones the bar at the bottom keeps its place while the page scrolls. Only the area above it scrolls now.
 - Web: a saved session that the server cannot read, for example after `GCA_SESSION_KEY` changes, now returns the person to sign-in. Before this fix the page said that sign-in was not configured and kept Connect disabled until the cookie was cleared.
 - Web: dialogs work from the keyboard. Focus moves in, Tab stays inside, Escape closes, and focus returns to the control that opened the dialog.
