@@ -1,12 +1,12 @@
 # GitHub Access — Roadmap
 
-**Internal document revision:** rev.3  
-**Last edited:** 2026-12-25T08:21:15-06:00
+**Internal document revision:** rev.4  
+**Last edited:** 2026-12-25T14:13:07-06:00
 
 | Phase | State | Gate to leave it |
 | --- | --- | --- |
 | 1. Foundation: sign-in, repositories, files, safe administration | Done as a developer preview | — |
-| 2. Finished interface | In progress. Icon and screens approved December 24, 2026. Android is built, web follows | Real screens match the approved drawings on both |
+| 2. Finished interface | In progress. Icon and screens approved December 24, 2026. Android and web are built | Real screens match the approved drawings on both |
 | 3. Daily work: pull requests, issues, workflow results | Planned | Tested with a real account and with missing permissions |
 | 4. GoreeCloud integration: see [INTEGRATIONS.md](INTEGRATIONS.md) | Planned | Each required integration is qualified |
 | 5. Release Candidate, then Stable | Not started | Vulnerability check, signed packages, upgrade and rollback tests, accessibility evidence |

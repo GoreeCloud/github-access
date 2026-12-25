@@ -45,3 +45,8 @@ test('appearance defaults to light and only explicit dark is retained',async()=>
  for(const value of [undefined,null,'system','invalid','light'])assert.equal(normalizeTheme(value),'light');
  assert.equal(normalizeTheme('dark'),'dark');
 });
+
+test('failed requests carry their status',async()=>{
+ const api=createApi('fixture',async()=>({ok:false,status:401}));
+ await assert.rejects(api.request('/user'),e=>e.status===401);
+});

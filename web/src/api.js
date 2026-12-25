@@ -2,8 +2,15 @@ const base = 'https://api.github.com';
 export const SERVER_SESSION='server-session';
 export async function sessionRequest(method='GET',data){
  const res=await fetch('/api/session',{method,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-GC-Client':'1',...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
- if(!res.ok)throw Error('Session request failed ('+res.status+'). Check GitHub credentials or server availability.');
+ if(!res.ok)throw Object.assign(Error('Session request failed ('+res.status+'). Check GitHub credentials or server availability.'),{status:res.status});
  return res.status===204?null:res.json();
+}
+/** The server's own actions: /api/act, /api/abilities and /api/log. It checks every one of them again. */
+export async function serverCall(path,data){
+ const res=await fetch(path,{method:data?'POST':'GET',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-GC-Client':'1',...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
+ const answer=await res.json().catch(()=>null);
+ if(!res.ok)throw Object.assign(Error(typeof answer?.error==='string'?answer.error:'The server could not finish this.'),{status:res.status});
+ return answer;
 }
 export function repoPath(fullName) {
  const parts = fullName.split('/');
@@ -30,7 +37,7 @@ export function createApi(token, fetcher=fetch, allowWrites=false) {
   if(url.origin!==base) throw Error('Invalid API origin');
   const server=token===SERVER_SESSION;
   const res = await fetcher(server?'/api/github'+url.pathname+url.search:url,{method,redirect:'error',cache:'no-store',credentials:'same-origin',headers:{...(server?{'X-GC-Client':'1'}:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}),...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
-  if(!res.ok) throw Error('GitHub request failed ('+res.status+'). Check permissions and rate limits.');
+  if(!res.ok){const reason=await Promise.resolve(res.json?.()).then(d=>d?.error??d?.message,()=>'').catch(()=>'');throw Object.assign(Error('GitHub request failed ('+res.status+'). Check permissions and rate limits.'),{status:res.status,reason:typeof reason==='string'?reason:''})}
   return res.status===204 ? null : res.json();
  }
  async function pages(path) {

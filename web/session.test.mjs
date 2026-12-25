@@ -4,6 +4,7 @@ import {mkdtemp,readFile,readdir,rm,writeFile,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
+import {Readable} from 'node:stream';
 import {createServer} from 'node:http';
 import {SessionStore,sessionHandler,allowedPath} from './session.mjs';
 const fixture='synthetic_fixture_only';
@@ -23,6 +24,14 @@ test('allowlist rejects external paths, traversal and unapproved operations',()=
  assert.equal(allowedPath('/repos/a/b/contents/a%20b?ref='+'a'.repeat(40),'GET'),true);
  assert.equal(allowedPath('/repos/a/b','DELETE'),true);
  assert.equal(allowedPath('/repos/a/b/hooks','POST'),false);
+});
+test('allowlist opens only the reads that the new screens need',()=>{
+ const sha='a'.repeat(40);
+ for(const path of ['/repos/a/b/pulls?state=open&sort=updated&direction=desc&per_page=30','/repos/a/b/pulls/46','/repos/a/b/commits/'+sha+'/check-runs?per_page=50','/repos/a/b/actions/runs/123/jobs?per_page=50','/repos/a/b/actions/runs/123','/repos/a/b/pulls/46/files?per_page=100','/repos/a/b/issues?state=open&sort=updated&direction=desc&per_page=50','/repos/a/b/issues/31','/repos/a/b/issues/31/comments?per_page=100','/repos/a/b/releases?per_page=20','/repos/a/b/dependabot/alerts?state=open&severity=critical,high&per_page=30','/repos/a/b/actions/runs?branch=main&status=completed&per_page=20']){
+  assert.equal(allowedPath(path,'GET'),true,path);
+  for(const method of ['POST','PUT','PATCH','DELETE'])assert.equal(allowedPath(path,method),false,method+' '+path);
+ }
+ for(const path of ['/repos/a/b/pulls/46/merge','/repos/a/b/pulls/46/reviews','/repos/a/b/issues/31/lock','/repos/a/b/topics','/repos/a/b/dependabot/secrets','/repos/a/b/actions/jobs/4/logs','/repos/a/b/pulls/0','/repos/a/b/pulls/x','/repos/a/b/commits/main/check-runs','/repos/a/b/commits/'+sha+'/status','/repos/a/b/actions/runs/123/logs','/repos/a/b/actions/runs/x/jobs','/repos/a/b/actions/secrets','/repos/a/b/actions/runs/123/jobs/4','/repos/a/b/pulls?state=open&state=all','/repos/a/b/pulls?creator=x'])assert.equal(allowedPath(path,'GET'),false,path);
 });
 test('HTTP session cookie, CSRF, restart restoration, write checks and logout',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'gca-test-'));const key=randomBytes(32);let calls=[];
@@ -93,4 +102,53 @@ test('storage faults are not mistaken for a signed-out session',async()=>{
   await sessionHandler({store,origin:'https://fixture.invalid',report(){}})({url:'/api/session',method:'GET',headers:{'x-gc-client':'1',cookie:'__Host-gca='+id}},res);
   assert.equal(status,502);
  }finally{await rm(dir,{recursive:true,force:true})}
+});
+
+test('changes, the log and the picture go through the session and its checks',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'gca-'));
+ const store=new SessionStore(dir,Buffer.alloc(32,3));await store.init();
+ const id=await store.create('fixturetoken'),origin='https://x.example',seen=[];
+ let ended=false;
+ const fetcher=async(url,o={})=>{
+  url=new URL(url);const method=o.method??'GET';seen.push({at:method+' '+url.href,auth:Boolean(o.headers?.Authorization)});
+  const json=(v,status=200,headers={})=>new Response(JSON.stringify(v),{status,headers});
+  if(ended)return json({message:'Bad credentials'},401);
+  if(url.pathname==='/user')return json({id:9,login:'me',avatar_url:'https://avatars.githubusercontent.com/u/9?v=4'});
+  if(url.hostname==='avatars.githubusercontent.com')return new Response('PNG',{headers:{'content-type':'image/png'}});
+  if(url.pathname.endsWith('/logs'))return new Response(null,{status:302,headers:{location:'https://r.blob.core.windows.net/l?sig=s'}});
+  if(url.hostname==='r.blob.core.windows.net')return new Response('2026-12-25T10:00:02.0Z ##[error]No key');
+  if(method==='POST'&&url.pathname==='/repos/a/b/issues/5/comments')return json({id:1},201);
+  if(url.pathname==='/repos/a/b')return json({id:7,full_name:'a/b'},200,{'github-authentication-token-expiration':'2027-03-01 06:00:00 UTC'});
+  return json({message:'Resource not accessible by personal access token'},403);
+ };
+ const handler=sessionHandler({store,origin,allowedLogin:'me',fetcher});
+ const call=async(path,{method='GET',data,headers={}}={})=>{
+  const req=Object.assign(Readable.from(data===undefined?[]:[Buffer.from(typeof data==='string'?data:JSON.stringify(data))]),{url:path,method,headers:{cookie:'__Host-gca='+id,'x-gc-client':'1',...(method==='GET'?{}:{origin}),...headers}});
+  const res={writeHead(s,h){this.status=s;this.headers=h},end(b){this.body=b}};
+  assert.equal(await handler(req,res),true);return res;
+ };
+ const comment={kind:'comment',repo:'a/b',id:7,number:5,text:'Hi'};
+ assert.equal((await call('/api/act',{method:'POST',data:comment})).status,200);
+ assert.equal(seen.at(-1).at,'POST https://api.github.com/repos/a/b/issues/5/comments');
+ const before=seen.length;
+ for(const headers of [{origin:'https://evil.example'},{origin:undefined},{'x-gc-client':undefined},{'x-gc-client':undefined,'sec-fetch-site':'same-origin','sec-fetch-dest':'image'}])assert.equal((await call('/api/act',{method:'POST',data:comment,headers})).status,403);
+ assert.equal((await call('/api/act')).status,405);
+ assert.equal((await call('/api/act',{method:'POST',data:'not json'})).status,400);
+ assert.equal((await call('/api/act',{method:'POST',data:comment,headers:{cookie:''}})).status,401);
+ assert.equal(seen.length,before);
+ const may=await call('/api/abilities',{method:'POST',data:{repo:'a/b',changes:false}});
+ assert.deepEqual(JSON.parse(may.body),{may:{read:false,alerts:false,inbox:false},ends:null});
+ const log=await call('/api/log/a/b/44');
+ assert.deepEqual(JSON.parse(log.body),{lines:['No key']});
+ assert.deepEqual(seen.slice(-2),[{at:'GET https://api.github.com/repos/a/b/actions/jobs/44/logs',auth:true},{at:'GET https://r.blob.core.windows.net/l?sig=s',auth:false}]);
+ const image={'x-gc-client':undefined,'sec-fetch-site':'same-origin','sec-fetch-dest':'image'};
+ const picture=await call('/api/picture',{headers:image});
+ assert.equal(picture.headers['Content-Type'],'image/png');
+ assert.deepEqual(seen.at(-1),{at:'GET https://avatars.githubusercontent.com/u/9?s=96',auth:false});
+ for(const headers of [{'x-gc-client':undefined},{...image,'sec-fetch-site':'cross-site'},{...image,'sec-fetch-dest':'document'}])assert.equal((await call('/api/picture',{headers})).status,403);
+ ended=true;
+ const gone=await call('/api/act',{method:'POST',data:comment});
+ assert.equal(gone.status,401);assert.match(gone.headers['Set-Cookie'],/Max-Age=0/);
+ assert.equal((await call('/api/act',{method:'POST',data:comment})).status,401);
+ await rm(dir,{recursive:true,force:true});
 });

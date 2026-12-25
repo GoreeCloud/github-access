@@ -1,6 +1,7 @@
 import {createCipheriv,createDecipheriv,createHash,randomBytes} from 'node:crypto';
 import {mkdir,readFile,writeFile,rename,unlink,stat,readdir} from 'node:fs/promises';
 import {join} from 'node:path';
+import {abilities,act,lastBytes,logAddress,logEnd,pictureAddress,Refused} from './actions.mjs';
 
 export const LIFETIME=365*24*60*60;
 const cookieName='__Host-gca';
@@ -66,13 +67,20 @@ export function allowedPath(raw,method){
  let parts;try{parts=pathname.split('/').slice(1).map(decodeURIComponent)}catch{return false}
  if(parts.some(p=>!p||p==='.'||p==='..'||/[\\\u0000-\u001f\u007f]/.test(p)))return false;
  const params=new URLSearchParams(query);
- if([...params.keys()].some(k=>!['sort','affiliation','per_page','page','q','ref'].includes(k)||params.getAll(k).length!==1))return false;
+ if([...params.keys()].some(k=>!['sort','affiliation','per_page','page','q','ref','branch','status','state','direction','severity'].includes(k)||params.getAll(k).length!==1))return false;
  const simple=/^[A-Za-z0-9_.-]+$/;
  if(method==='POST')return pathname==='/user/repos'&&!query;
  if(parts[0]==='repos'&&parts.length>=3&&simple.test(parts[1])&&simple.test(parts[2])){
   if(method==='DELETE'||method==='PATCH')return parts.length===3&&!query&&pathname==='/repos/'+parts[1]+'/'+parts[2];
   if(method!=='GET')return false;
-  return parts.length===3||(parts.length===4&&['branches','commits','contents'].includes(parts[3]))||(parts.length===5&&parts[3]==='commits')||(parts.length>=5&&parts[3]==='contents'&&parts.slice(4).every(p=>!p.includes('/')))||(parts.length===5&&parts[3]==='actions'&&parts[4]==='runs');
+  return parts.length===3||(parts.length===4&&['branches','commits','contents','pulls','issues','releases'].includes(parts[3]))||(parts.length===5&&parts[3]==='commits')||(parts.length>=5&&parts[3]==='contents'&&parts.slice(4).every(p=>!p.includes('/')))||(parts.length===5&&parts[3]==='actions'&&parts[4]==='runs')
+   // One pull request or issue with its files and comments, the checks of one commit, one run with its jobs, and the alerts. Nothing below them.
+   ||(parts.length===5&&['pulls','issues'].includes(parts[3])&&/^[1-9][0-9]{0,9}$/.test(parts[4]))
+   ||(parts.length===6&&/^[1-9][0-9]{0,9}$/.test(parts[4])&&((parts[3]==='pulls'&&parts[5]==='files')||(parts[3]==='issues'&&parts[5]==='comments')))
+   ||(parts.length===5&&parts[3]==='dependabot'&&parts[4]==='alerts')
+   ||(parts.length===6&&parts[3]==='actions'&&parts[4]==='runs'&&/^[1-9][0-9]{0,15}$/.test(parts[5]))
+   ||(parts.length===6&&parts[3]==='commits'&&/^[a-f0-9]{40}$/.test(parts[4])&&parts[5]==='check-runs')
+   ||(parts.length===7&&parts[3]==='actions'&&parts[4]==='runs'&&/^[1-9][0-9]{0,15}$/.test(parts[5])&&parts[6]==='jobs');
  }
  return method==='GET'&&(['/user','/user/repos','/notifications','/search/issues'].includes(pathname)||(parts.length===3&&parts[0]==='users'&&/^[A-Za-z0-9-]+$/.test(parts[1])&&parts[2]==='events'));
 }
@@ -83,10 +91,37 @@ async function body(req){
 }
 async function provider(path,method,token,data,fetcher){
  const response=await fetcher(new URL(path,'https://api.github.com'),{method,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000),headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(data?{'Content-Type':'application/json'}:{})},...(data?{body:JSON.stringify(data)}:{})});
- if(!response.ok||response.status===204)return {status:response.status,data:null};
+ const ends=response.headers.get('github-authentication-token-expiration')??undefined;
+ if(!response.ok){
+  // Only GitHub's own sentence is kept, cut short. It never holds the token.
+  const said=await response.text().then(t=>JSON.parse(t.slice(0,20000)).message,()=>'').catch(()=>'');
+  return {status:response.status,data:null,message:typeof said==='string'?said.slice(0,300):'',ends};
+ }
+ if(response.status===204||response.status===205)return {status:response.status,data:null,ends};
  const reader=response.body.getReader();const chunks=[];let total=0;
  try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.length;if(total>4*1024*1024)throw Error('Response too large');chunks.push(value)}}finally{await reader.cancel().catch(()=>{})}
- return {status:response.status,data:JSON.parse(Buffer.concat(chunks).toString('utf8'))}
+ const raw=Buffer.concat(chunks).toString('utf8');
+ return {status:response.status,data:raw?JSON.parse(raw):null,ends}
+}
+// The end of one job's log. GitHub answers with another address, which gets no token.
+async function jobLog(path,token,fetcher){
+ const answer=await fetcher(new URL(path,'https://api.github.com'),{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(20000),headers:{Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28'}});
+ await answer.body?.cancel().catch(()=>{});
+ if(answer.status!==302)return {status:answer.status===401?401:404};
+ const stored=await fetcher(logAddress(answer.headers.get('location')),{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(30000)});
+ if(!stored.ok){await stored.body?.cancel().catch(()=>{});return {status:404}}
+ return {status:200,data:{lines:logEnd(await lastBytes(stored.body))}};
+}
+async function picture(token,fetcher){
+ const user=await provider('/user','GET',token,undefined,fetcher);
+ const address=user.status===200?pictureAddress(user.data):null;
+ if(!address)return {status:user.status===401?401:404};
+ const answer=await fetcher(address,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(20000)});
+ const type=answer.headers.get('content-type')?.split(';')[0]??'';
+ if(!answer.ok||!['image/png','image/jpeg','image/webp','image/gif'].includes(type)){await answer.body?.cancel().catch(()=>{});return {status:404}}
+ const parts=[];let size=0;
+ for await(const part of answer.body){size+=part.length;if(size>1024*1024)return {status:404};parts.push(part)}
+ return {status:200,type,bytes:Buffer.concat(parts)};
 }
 export function sessionHandler({store,origin,allowedLogin,fetcher=fetch,report=console.error}){
  let loginWindow=0,attempts=0,reported=false;
@@ -100,9 +135,12 @@ export function sessionHandler({store,origin,allowedLogin,fetcher=fetch,report=c
  const send=(res,status,data,extra={})=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra});res.end(status===204?undefined:JSON.stringify(data))};
  return async(req,res)=>{
   const path=req.url;
-  if(path!=='/api/session'&&!path.startsWith('/api/github/'))return false;
+  const own=['/api/session','/api/act','/api/abilities','/api/picture'].includes(path)||/^\/api\/log\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/[1-9][0-9]{0,15}$/.test(path);
+  if(!own&&!path.startsWith('/api/github/'))return false;
   if(!store){send(res,503,{error:'Persistent web sessions not configured'});return true}
-  if(req.headers['x-gc-client']!=='1'||(req.headers.origin&&req.headers.origin!==origin)||(req.method!=='GET'&&req.headers.origin!==origin)){send(res,403,{error:'Request origin denied'});return true}
+  // An image tag cannot send our header. The cookie is SameSite=Strict, and the browser itself says where the request comes from.
+  const image=path==='/api/picture'&&req.method==='GET'&&req.headers['sec-fetch-site']==='same-origin'&&req.headers['sec-fetch-dest']==='image';
+  if((req.headers['x-gc-client']!=='1'&&!image)||(req.headers.origin&&req.headers.origin!==origin)||(req.method!=='GET'&&req.headers.origin!==origin)){send(res,403,{error:'Request origin denied'});return true}
   const id=cookieId(req);
   try{
    if(path==='/api/session'){
@@ -126,6 +164,32 @@ export function sessionHandler({store,origin,allowedLogin,fetcher=fetch,report=c
     send(res,405,{error:'Method denied'});return true
    }
    const {record}=await readable(store.load(id));if(!record){send(res,401,{error:'Sign in again'});return true}
+   const github=async(p,method='GET',data)=>{const r=await provider(p,method,record.token,data,fetcher);if(r.status===401)throw Object.assign(new Refused(401,'GitHub sign-in expired or revoked'),{ended:true});return r};
+   if(path==='/api/picture'){
+    if(req.method!=='GET'){send(res,405,{error:'Method denied'});return true}
+    const p=await picture(record.token,fetcher);
+    if(p.status!==200){send(res,404,{error:'No picture'});return true}
+    res.writeHead(200,{'Content-Type':p.type,'Content-Length':p.bytes.length,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'"});res.end(p.bytes);return true
+   }
+   if(path.startsWith('/api/log/')){
+    if(req.method!=='GET'){send(res,405,{error:'Method denied'});return true}
+    const [owner,name,job]=path.slice('/api/log/'.length).split('/');
+    if([owner,name].some(p=>p==='.'||p==='..')){send(res,400,{error:'Invalid request'});return true}
+    const l=await jobLog(`/repos/${owner}/${name}/actions/jobs/${job}/logs`,record.token,fetcher);
+    send(res,l.status===200?200:404,l.data??{error:'No log'});return true
+   }
+   if(path==='/api/act'||path==='/api/abilities'){
+    if(req.method!=='POST'){send(res,405,{error:'Method denied'});return true}
+    const input=await body(req).catch(()=>null);
+    let ends;const watched=async(...a)=>{const r=await github(...a);ends??=r.ends;return r};
+    try{send(res,200,path==='/api/act'?await act(input,watched):{may:await abilities(input?.repo,input?.changes===true,watched),ends:ends??null})}
+    catch(e){
+     if(!(e instanceof Refused))throw e;
+     if(e.status===401)await store.remove(id);
+     send(res,e.status,{error:e.message},e.status===401?{'Set-Cookie':cookie('',0)}:{});
+    }
+    return true
+   }
    const target=path.slice('/api/github'.length);
    if(!allowedPath(target,req.method)){send(res,403,{error:'Endpoint denied'});return true}
    let data;
@@ -141,7 +205,7 @@ export function sessionHandler({store,origin,allowedLogin,fetcher=fetch,report=c
    }
    const result=await provider(target,req.method,record.token,data,fetcher);
    if(result.status===401){await store.remove(id);send(res,401,{error:'GitHub sign-in expired or revoked'},{'Set-Cookie':cookie('',0)});return true}
-   send(res,result.status,result.data);return true
+   send(res,result.status,result.status>=400?{error:result.message??''}:result.data);return true
   }catch{send(res,502,{error:'Session or GitHub request failed; verify state before retrying'});return true}
  }
 }

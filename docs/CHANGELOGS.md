@@ -1,12 +1,20 @@
 # GitHub Access — Changelog
 
-**Internal document revision:** rev.5  
-**Last edited:** 2026-12-25T13:55:19-06:00
+**Internal document revision:** rev.6  
+**Last edited:** 2026-12-25T14:13:07-06:00
 
 Developer preview. There is no signed or Stable release.
 
 ## Unreleased
 
+- Web 0.3.0: every page rebuilt from the blue drawings approved on December 24 and 25, 2026, with the same rules as Android.
+  - Home says what needs you now. On wide screens the chosen item stands next to the list.
+  - Pages for a repository, pull request, issue, failed check, changed files and what the token can do.
+  - Merge, comment, close and open again, write an issue, run failed jobs again and set the stage. The server checks each one again and accepts nothing else.
+  - The account picture comes through the server, so the browser still talks to nobody else.
+  - The address says where you are, so Back and bookmarks work. A wrong address has its own page.
+  - Icons for the home screen, a web app manifest and a `/favicon.ico`, all made from the approved drawing.
+  - A button reads everything again, and so does coming back after ten minutes.
 - Android 0.3.0-dev, from the drawings approved on December 25, 2026:
   - A repository shows its description, license, stage and newest release. New lists for issues and releases.
   - The stage is a public topic such as `stage-alpha`. The owner sets it in the app. Without exactly one such topic the app says "Not set".
@@ -31,7 +39,7 @@ Developer preview. There is no signed or Stable release.
   - Settings groups profile, look, privacy, repositories and support. "Report a problem" opens a public GitHub page only after a tap.
   - New app icon, one-color icon and start screen, all made from the approved drawing by `scripts/verify-brand.mjs`.
   - Stars and forks are no longer shown.
-- Web: the tab icon is the new app icon. The web interface itself still has the earlier look.
+- Web: the tab icon is the new app icon.
 - Development: a separate preview app with made-up data and no network permission makes pictures of every screen on each pull request.
 - Web: on phones the bar at the bottom keeps its place while the page scrolls. Only the area above it scrolls now.
 - Web: a saved session that the server cannot read, for example after `GCA_SESSION_KEY` changes, now returns the person to sign-in. Before this fix the page said that sign-in was not configured and kept Connect disabled until the cookie was cleared.
