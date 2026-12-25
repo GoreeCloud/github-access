@@ -60,7 +60,10 @@ internal fun HomeScreen(needs: NeedsYou?, progress: Pair<Int, Int>, notice: Stri
             StateScreen(Badge.CHECK, needs.headline(), needs.summary(), "Browse repositories", onBrowse, bottom = bottom)
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 AppMark(32.dp)
-                RoundButton(R.drawable.gc_search, "Search repositories", onClick = onSearch)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    RoundButton(R.drawable.gc_search, "Search repositories", onClick = onSearch)
+                    ProfilePicture()
+                }
             }
         }
         return
@@ -184,66 +187,104 @@ private fun RepoRow(repo: JSONObject, open: () -> Unit) {
     }
 }
 
-internal val repoTabs = listOf("Pull requests", "Checks", "Branches", "Commits")
+internal val repoTabs = listOf("Pull requests", "Issues", "Checks", "Releases", "Branches", "Commits")
 
 @Composable
-internal fun RepoScreen(repo: JSONObject, details: RepoInspection?, failed: Boolean, checks: Map<String, Boolean>, tab: String, canDelete: Boolean, onTab: (String) -> Unit, onBack: () -> Unit, onBrowse: () -> Unit, onGitHub: (String) -> Unit, onDelete: () -> Unit) {
+private fun Fact(label: String, value: String, edit: (() -> Unit)? = null) {
     val b = LocalBlue.current
-    val full = repo.words("full_name")
-    val page = "https://github.com/$full"
-    var menu by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(b.ground)) {
-        Column(Modifier.fillMaxWidth().background(b.top).statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceBetween) {
-                IconButton(onBack, Modifier.size(48.dp)) { Glyph(R.drawable.gc_arrow_left, "Back", b.onTop) }
-                if (canDelete) Box {
-                    IconButton({ menu = true }, Modifier.size(48.dp)) { Glyph(R.drawable.gc_more, "More options", b.onTop) }
-                    DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(18.dp)) {
-                        DropdownMenuItem({ Text("Delete repository", color = MaterialTheme.colorScheme.error) }, { menu = false; onDelete() })
-                    }
-                }
-            }
-            Text(repo.words("name"), Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp).semantics { heading() }, color = b.onTop, style = MaterialTheme.typography.headlineLarge)
-            Text(repoFacts(repo) + repo.words("default_branch").let { if (it.isBlank()) "" else " · $it" }, Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp), color = b.softTop, style = MaterialTheme.typography.bodyMedium)
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp).selectableGroup()) {
-                repoTabs.forEach { name ->
-                    val on = name == tab
-                    Box(Modifier.selectable(on, role = Role.Tab) { onTab(name) }.heightIn(min = 48.dp).padding(horizontal = 10.dp).drawBehind {
-                        if (on) drawLine(if (b.dark) b.action else Sun, Offset(0f, size.height - 1.5.dp.toPx()), Offset(size.width, size.height - 1.5.dp.toPx()), 3.dp.toPx())
-                    }, Alignment.Center) { Text(name, color = if (on) b.onTop else b.softTop, style = MaterialTheme.typography.labelLarge) }
-                }
-            }
-            if (b.dark) HorizontalDivider(color = b.divider)
-        }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 8.dp)) {
-            val rows = details?.let { repoRows(tab, it, full, checks) }
-            when {
-                details == null && !failed -> item { Note("Reading from GitHub…") }
-                rows == null -> item { Note("GitHub did not share this. Your token may not allow it.") }
-                rows.isEmpty() -> item { Note(if (tab == "Pull requests") "No pull requests are open." else if (tab == "Checks") "No checks have run yet." else "Nothing here yet.") }
-                else -> itemsIndexed(rows) { i, r -> LineRow(r.mark, r.title, r.note, spoken(r.mark), i == 0, i == rows.lastIndex, onClick = r.url?.let { url -> { onGitHub(url) } }) }
-            }
-        }
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
-            MainButton("Browse files", Modifier.weight(1f), onClick = onBrowse)
-            QuietButton("Open on GitHub", Modifier.weight(1f)) { onGitHub(page) }
+    Column(
+        Modifier.then(if (edit == null) Modifier else Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Change", role = Role.Button, onClick = edit)).heightIn(min = 48.dp).widthIn(min = 92.dp).semantics(mergeDescendants = true) { },
+        Arrangement.Center,
+    ) {
+        Text(label, color = b.softTop, style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(value, color = b.onTop, style = MaterialTheme.typography.titleSmall)
+            if (edit != null) Glyph(R.drawable.gc_edit, tint = b.softTop, modifier = Modifier.size(15.dp))
         }
     }
 }
 
-internal data class RepoLine(val mark: Mark, val title: String, val note: String, val url: String?)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+internal fun RepoScreen(
+    repo: JSONObject, details: RepoInspection?, failed: Boolean, checks: Map<String, Boolean>, tab: String, canChange: Boolean, canManage: Boolean, message: String?,
+    onTab: (String) -> Unit, onBack: () -> Unit, onBrowse: () -> Unit, onGitHub: (String) -> Unit, onRow: (RepoLine) -> Unit, onStage: () -> Unit, onNewIssue: () -> Unit, onDelete: () -> Unit,
+) {
+    val b = LocalBlue.current
+    val full = repo.words("full_name")
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(b.ground)) {
+        Row(Modifier.fillMaxWidth().background(b.top).statusBarsPadding().padding(horizontal = 8.dp), Arrangement.SpaceBetween) {
+            IconButton(onBack, Modifier.size(48.dp)) { Glyph(R.drawable.gc_arrow_left, "Back", b.onTop) }
+            if (canChange || canManage) Box {
+                IconButton({ menu = true }, Modifier.size(48.dp)) { Glyph(R.drawable.gc_more, "More options", b.onTop) }
+                DropdownMenu(menu, { menu = false }, shape = RoundedCornerShape(18.dp)) {
+                    if (canChange && repo.optBoolean("has_issues", true)) DropdownMenuItem({ Text("New issue") }, { menu = false; onNewIssue() })
+                    if (canManage) DropdownMenuItem({ Text("Set the stage") }, { menu = false; onStage() })
+                    if (canManage) DropdownMenuItem({ Text("Delete repository", color = MaterialTheme.colorScheme.error) }, { menu = false; onDelete() })
+                }
+            }
+        }
+        LazyColumn(Modifier.weight(1f)) {
+            item {
+                Column(Modifier.fillMaxWidth().background(b.top).padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp)) {
+                    Text(repo.words("name"), Modifier.semantics { heading() }, color = b.onTop, style = MaterialTheme.typography.headlineLarge)
+                    Text(repo.words("description").ifBlank { "No description yet." }, Modifier.padding(top = 6.dp, bottom = 6.dp), color = b.softTop, style = MaterialTheme.typography.bodyLarge)
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        Fact("License", licenseOf(repo))
+                        Fact("Stage", stageOf(topicsOf(repo)) ?: "Not set", if (canManage) onStage else null)
+                        Fact("Release", if (details == null && !failed) "Reading…" else newestRelease(details?.releases))
+                    }
+                }
+            }
+            stickyHeader {
+                Column(Modifier.background(b.top)) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp).selectableGroup()) {
+                        repoTabs.forEach { name ->
+                            val on = name == tab
+                            Box(Modifier.selectable(on, role = Role.Tab) { onTab(name) }.heightIn(min = 48.dp).padding(horizontal = 10.dp).drawBehind {
+                                if (on) drawLine(if (b.dark) b.action else Sun, Offset(0f, size.height - 1.5.dp.toPx()), Offset(size.width, size.height - 1.5.dp.toPx()), 3.dp.toPx())
+                            }, Alignment.Center) { Text(name, color = if (on) b.onTop else b.softTop, style = MaterialTheme.typography.labelLarge) }
+                        }
+                    }
+                    if (b.dark) HorizontalDivider(color = b.divider)
+                }
+            }
+            if (message != null) item { Notice(message) }
+            item { Spacer(Modifier.height(8.dp)) }
+            val rows = details?.let { repoRows(tab, it, full, checks) }
+            when {
+                details == null && !failed -> item { Note("Reading from GitHub…") }
+                rows == null -> item { Note("GitHub did not share this. Your token may not allow it.") }
+                rows.isEmpty() -> item {
+                    Note(when (tab) { "Pull requests" -> "No pull requests are open."; "Issues" -> "No issues are open."; "Checks" -> "No checks have run yet."; "Releases" -> "Nothing has been released yet."; else -> "Nothing here yet." })
+                }
+                else -> itemsIndexed(rows) { i, r -> LineRow(r.mark, r.title, r.note, spoken(r.mark), i == 0, i == rows.lastIndex, onClick = if (r.url == null && r.number == 0 && r.run == 0L) null else ({ onRow(r) })) }
+            }
+            item { Note(repoFacts(repo) + repo.words("default_branch").let { if (it.isBlank()) "" else " · $it" }, Modifier.padding(vertical = 8.dp)) }
+        }
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
+            MainButton("Browse files", Modifier.weight(1f), onClick = onBrowse)
+            QuietButton("Open on GitHub", Modifier.weight(1f)) { onGitHub("https://github.com/$full") }
+        }
+    }
+}
+
+internal data class RepoLine(val mark: Mark, val title: String, val note: String, val url: String?, val number: Int = 0, val run: Long = 0)
 
 /** null means GitHub refused or failed, which is not the same as an empty list. */
 internal fun repoRows(tab: String, d: RepoInspection, repo: String, checks: Map<String, Boolean>): List<RepoLine>? = when (tab) {
     "Pull requests" -> d.pulls?.map { p ->
         val state = checks[pullKey(repo, p.optInt("number"))]
-        RepoLine(if (state == false) Mark.FAILED else Mark.WAITING, p.words("title"), "#" + p.optInt("number") + (if (state == null) "" else if (state) " · checks passed" else " · checks failed") + if (p.optBoolean("draft")) " · draft" else "", p.words("html_url"))
+        RepoLine(if (state == false) Mark.FAILED else Mark.WAITING, p.words("title"), "#" + p.optInt("number") + (if (state == null) "" else if (state) " · checks passed" else " · checks failed") + if (p.optBoolean("draft")) " · draft" else "", p.words("html_url"), number = p.optInt("number"))
     }
+    "Issues" -> d.issues?.map { RepoLine(Mark.WAITING, it.words("title"), "#" + it.optInt("number") + " · " + ago(it.words("updated_at")), it.words("html_url"), number = it.optInt("number")) }
+    "Releases" -> d.releases?.map { r -> RepoLine(if (r.optBoolean("draft")) Mark.QUIET else Mark.PASSED, r.words("name").ifBlank { r.words("tag_name") }, listOf(r.words("tag_name"), if (r.optBoolean("draft")) "draft" else if (r.optBoolean("prerelease")) "test release" else "released", ago(r.words("published_at").ifBlank { r.words("created_at") })).joinToString(" · "), r.words("html_url")) }
     "Checks" -> d.runs?.map { r ->
         val result = r.words("conclusion")
         val mark = when (result) { "success" -> Mark.PASSED; "failure", "timed_out", "startup_failure" -> Mark.FAILED; else -> Mark.QUIET }
         val said = when { result == "success" -> "passed"; mark == Mark.FAILED -> "failed"; result.isBlank() -> r.words("status").replace('_', ' ').ifBlank { "running" }; else -> result.replace('_', ' ') }
-        RepoLine(mark, r.words("name").ifBlank { "Workflow" } + " " + said, listOf(r.words("head_branch"), ago(r.words("created_at"))).filter { it.isNotBlank() }.joinToString(" · "), r.words("html_url"))
+        RepoLine(mark, r.words("name").ifBlank { "Workflow" } + " " + said, listOf(r.words("head_branch"), ago(r.words("created_at"))).filter { it.isNotBlank() }.joinToString(" · "), r.words("html_url"), run = r.optLong("id"))
     }
     "Branches" -> d.branches?.map { RepoLine(Mark.QUIET, it.words("name"), if (it.optBoolean("protected")) "Protected" else "Not protected", null) }
     else -> d.commits?.map { c ->
@@ -352,18 +393,18 @@ internal fun ConnectScreen(draft: String, message: String?, busy: Boolean, onDra
 internal fun OpeningScreen() = Box(Modifier.fillMaxSize().background(Navy), Alignment.Center) { AppMark(104.dp) }
 
 @Composable
-internal fun FilesScreen(title: String, facts: String, canUp: Boolean, loading: Boolean, error: String, onBack: () -> Unit, onUp: () -> Unit, onRefresh: () -> Unit, body: LazyListScope.() -> Unit) {
+internal fun FilesScreen(title: String, facts: String, canUp: Boolean, loading: Boolean, error: String, onBack: () -> Unit, onUp: () -> Unit, onRefresh: () -> Unit, upLabel: String = "Up one folder", body: LazyListScope.() -> Unit) {
     val b = LocalBlue.current
     Column(Modifier.fillMaxSize().background(b.ground)) {
         Column(Modifier.fillMaxWidth().background(b.top).statusBarsPadding().padding(bottom = 14.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), Arrangement.SpaceBetween) {
-                IconButton(onBack, Modifier.size(48.dp)) { Glyph(R.drawable.gc_arrow_left, "Back to repository", b.onTop) }
+                IconButton(onBack, Modifier.size(48.dp)) { Glyph(R.drawable.gc_arrow_left, "Back", b.onTop) }
                 IconButton(onRefresh, Modifier.size(48.dp), enabled = !loading) { Glyph(R.drawable.gc_sync, "Refresh", b.onTop) }
             }
             Text(title, Modifier.padding(horizontal = 20.dp).semantics { heading() }, color = b.onTop, style = MaterialTheme.typography.headlineSmall)
             Text(facts, Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp), color = b.softTop, style = MaterialTheme.typography.bodyMedium)
         }
-        if (canUp) SettingLink(R.drawable.gc_arrow_left, "Up one folder", null, !loading, onUp)
+        if (canUp) SettingLink(R.drawable.gc_arrow_left, upLabel, null, !loading, onUp)
         if (loading) Note("Reading files…", Modifier.padding(top = 8.dp))
         if (error.isNotEmpty()) Note(error, Modifier.padding(top = 8.dp))
         LazyColumn(Modifier.weight(1f).navigationBarsPadding(), content = body)

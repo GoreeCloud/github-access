@@ -38,6 +38,7 @@ internal interface SettingsActions {
     fun blockScreenshots(on: Boolean)
     fun allowChanges(on: Boolean)
     fun report()
+    fun token()
     fun disconnect()
 }
 
@@ -71,7 +72,7 @@ internal fun SettingsScreen(view: SettingsView, act: SettingsActions, bottom: Pa
         item {
             Heading("Privacy")
             SettingRow(R.drawable.gc_shield, "Block screenshots", "Also blocks screen recording and sharing. The token page is always blocked.", view.blockScreenshots, change = act::blockScreenshots)
-            Note("Your GitHub token is encrypted and stays on this phone.")
+            if (view.login.isNotBlank()) SettingLink(R.drawable.gc_lock, "What your token can do", "It is encrypted and stays on this phone.", open = act::token) else Note("Your GitHub token is encrypted and stays on this phone.")
             Line()
         }
         item {
