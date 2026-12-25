@@ -20,7 +20,14 @@ tap(){
   read -r x1 y1 x2 y2 < <(grep -F "$1" <<<"$seen" | tail -1 | grep -oE 'bounds="[^"]+"' | grep -oE '[0-9]+' | tr '\n' ' ') || true
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 }
-connect(){ tap 'class="android.widget.EditText"'; sleep 1; adb shell input text "$1"; sleep 2; tap 'text="Connect GitHub"'; }
+press(){ # the keyboard can cover the button, so scroll to it like a person would
+  for _ in 1 2 3 4; do
+    if grep -qF 'text="Connect GitHub"' <<<"$(words)"; then tap 'text="Connect GitHub"'; return; fi
+    adb shell input swipe 500 900 500 500 200; sleep 1
+  done
+  echo "FAIL the Connect button cannot be reached"; words | grep -oE 'text="[^"]+"'; exit 1
+}
+connect(){ tap 'class="android.widget.EditText"'; sleep 1; adb shell input text "$1"; sleep 2; press; }
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell settings put secure show_ime_with_hard_keyboard 0
 adb shell settings put global hide_error_dialogs 1
@@ -28,6 +35,13 @@ adb logcat -c
 adb shell am start -W -n "$app/.MainActivity" >/dev/null
 expect 'text="Connect your GitHub"'
 connect not-a-real-token
+# A fresh emulator can need a while for its network. The typed token stays in the field, so only the button is needed again.
+for _ in $(seq 20); do
+  seen=$(words)
+  if grep -qF 'GitHub did not accept this token' <<<"$seen"; then break; fi
+  if grep -qF 'No connection' <<<"$seen"; then sleep 4; press; fi
+  sleep 2
+done
 expect 'GitHub did not accept this token'
 adb shell svc wifi disable; adb shell svc data disable; sleep 3
 connect 2

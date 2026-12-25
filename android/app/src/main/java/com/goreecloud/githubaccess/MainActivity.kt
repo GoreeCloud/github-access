@@ -134,6 +134,22 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
     var repoTab by remember { mutableStateOf(repoTabs.first()) }
     var codeOpen by remember { mutableStateOf(false) }
     var changesAllowed by remember { mutableStateOf(true) }
+    /** A pull request, an issue or a run that is open on top of everything else. */
+    var item by remember { mutableStateOf<Item?>(null) }
+    var itemRefresh by remember { mutableIntStateOf(0) }
+    var itemPage by remember(item) { mutableStateOf<Any?>(null) }
+    var itemError by remember(item) { mutableStateOf<String?>(null) }
+    var changes by remember(item) { mutableStateOf<List<ChangedFile>?>(null) }
+    var changesOpen by remember(item) { mutableStateOf(false) }
+    var changesError by remember(item) { mutableStateOf("") }
+    var changesRefresh by remember { mutableIntStateOf(0) }
+    var doing by remember { mutableStateOf(Doing()) }
+    var sheet by remember { mutableStateOf<String?>(null) }
+    var tokenOpen by remember { mutableStateOf(false) }
+    var tokenEnds by remember { mutableStateOf<String?>(null) }
+    var may by remember { mutableStateOf<Map<Ability, Boolean>>(emptyMap()) }
+    var mayBusy by remember { mutableStateOf(false) }
+    var mayError by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
 
@@ -151,6 +167,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
         token = ""; draft = ""; query = ""; login = ""; accountId = 0; avatarUrl = ""; photoError = ""
         repos = emptyList(); needs = null; progress = 0 to 0; events = null; inbox = null; inboxStatus = "Not loaded"; totals = null
         selected = null; codeOpen = false; creating = false; deleting = false; offline = false; changesAllowed = true; tab = "Home"
+        item = null; doing = Doing(); sheet = null; tokenOpen = false; tokenEnds = null; may = emptyMap(); mayError = null
         error = message
     }
 
@@ -186,6 +203,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
             val api = GitHubApi(token)
             val user = withContext(Dispatchers.IO) { api.user() }
             typed = false
+            tokenEnds = tokenEnd(api.ends)
             try {
                 withContext(Dispatchers.IO) { store.save(token) }
             } catch (e: CancellationException) {
@@ -246,7 +264,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
     val openName = selected?.words("full_name")
     var inspection by remember(openName) { mutableStateOf<RepoInspection?>(null) }
     var inspectionFailed by remember(openName) { mutableStateOf(false) }
-    LaunchedEffect(openName, token) {
+    LaunchedEffect(openName, token, itemRefresh) {
         if (openName == null || token.isBlank()) return@LaunchedEffect
         try {
             inspection = withContext(Dispatchers.IO) { GitHubApi(token).inspect(openName) }
@@ -316,7 +334,88 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
         }
     }
 
+    LaunchedEffect(item, token, itemRefresh) {
+        val open = item ?: return@LaunchedEffect
+        if (token.isBlank()) return@LaunchedEffect
+        val api = GitHubApi(token)
+        itemError = null
+        try {
+            itemPage = withContext(Dispatchers.IO) {
+                when (open) {
+                    is Item.Pull -> api.pullPage(open.repo, open.number)
+                    is Item.Issue -> api.issuePage(open.repo, open.number)
+                    is Item.Run -> api.runPage(open.repo, open.run) { api.log(open.repo, it) }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            itemError = when { e is GitHubHttpException && e.status == 401 -> { refresh++; "GitHub ended this sign-in." }; e is GitHubHttpException -> "GitHub did not share this. It may be gone, or your token may not allow it."; e is IOException -> "No connection. Try again when you are back online."; else -> "GitHub did not answer as expected." }
+        }
+    }
+    LaunchedEffect(item, token, changesOpen, changesRefresh) {
+        val open = item as? Item.Pull ?: return@LaunchedEffect
+        if (!changesOpen || token.isBlank()) return@LaunchedEffect
+        changesError = ""; changes = null
+        try {
+            changes = withContext(Dispatchers.IO) { GitHubApi(token).changedFiles(open.repo, open.number) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            changesError = "The changed files could not be read. Try again."
+        }
+    }
+
+    fun repoFor(name: String) = selected?.takeIf { it.words("full_name").equals(name, true) } ?: repos.find { it.words("full_name").equals(name, true) }
+
+    /** One change on GitHub. The page and Home are read again afterwards, so they show what GitHub says and not what we hope. */
+    fun act(ability: Ability, repo: String, done: String, change: (GitHubApi, Long) -> Unit) {
+        if (!changesAllowed || doing.busy) return
+        val api = GitHubApi(token, true)
+        val id = repoFor(repo)?.optLong("id") ?: 0
+        doing = Doing(true)
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { change(api, id) }
+                may = may + (ability to true)
+                sheet = null
+                doing = Doing(false, done)
+                itemRefresh++; refresh++
+            } catch (e: CancellationException) {
+                doing = Doing()
+                throw e
+            } catch (e: Exception) {
+                if (e is GitHubHttpException && allowed(e.status, e.reason) == false) may = may + (ability to false)
+                doing = Doing(false, changeError(e, ability))
+            }
+        }
+    }
+
+    fun checkToken() {
+        if (mayBusy) return
+        val name = repos.filter { it.optJSONObject("owner")?.optString("login") == login && !it.optBoolean("archived") }.maxByOrNull { it.words("pushed_at") }?.words("full_name")
+        if (name == null) { mayError = "There is no repository of yours to ask about."; return }
+        val changing = changesAllowed
+        mayBusy = true; mayError = null
+        scope.launch {
+            try {
+                val api = GitHubApi(token, changing)
+                may = may + withContext(Dispatchers.IO) { api.abilities(name, changing) }
+                tokenEnds = tokenEnd(api.ends) ?: tokenEnds
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                mayError = if (e is IOException) "No connection. Try again when you are back online." else "GitHub did not answer as expected."
+            } finally {
+                mayBusy = false
+            }
+        }
+    }
+
+    fun openItem(next: Item?) { focus.clearFocus(); doing = Doing(); sheet = null; item = next }
+
     val actions = object : SettingsActions {
+        override fun token() { tokenOpen = true; if (may.isEmpty()) checkToken() }
         override fun choosePhoto() { pickerAccount = accountId; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         override fun useGitHubPhoto() {
             val id = accountId
@@ -384,39 +483,107 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
     val connected = token.isNotBlank() && login.isNotBlank()
     val lost = offline && !connected
     val stateOnHome = tab == "Inbox" && inbox == null && inboxStatus !in listOf("Not loaded", "Ready")
-    LaunchedEffect(lost, stateOnHome, connected, selected != null) { paleTop((lost && restored) || (connected && stateOnHome && selected == null)) }
+    LaunchedEffect(lost, stateOnHome, connected, selected != null, item != null, tokenOpen) { paleTop((lost && restored) || (connected && stateOnHome && selected == null && item == null && !tokenOpen)) }
 
     when {
         !restored -> OpeningScreen()
         token.isBlank() -> ConnectScreen(draft, error.ifBlank { null }, false, { draft = it.take(4096) }, { typed = true; token = draft.trim(); draft = "" }) { openWeb("https://github.com/settings/tokens") }
         lost && !busy -> StateScreen(Badge.CROSS, "No connection", "Your sign-in is safe on this phone. Try again when you are back online.", "Try again", { refresh++ }, bottom = WindowInsets.navigationBars.asPaddingValues())
         needs == null && !busy && error.isNotBlank() -> StateScreen(Badge.CROSS, "GitHub did not answer", error, "Try again", { refresh++ }, "Use another token", { actions.disconnect() }, bottom = WindowInsets.navigationBars.asPaddingValues())
+        tokenOpen -> {
+            BackHandler { tokenOpen = false }
+            TokenScreen(tokenEnds, may, mayBusy, changesAllowed, mayError, { tokenOpen = false }, ::checkToken) { doing = Doing(); sheet = "token" }
+        }
+        item != null -> {
+            val open = item!!
+            val page = itemPage
+            val back = { openItem(null) }
+            val canChange = changesAllowed && repoFor(open.repo)?.let { !it.optBoolean("archived") } == true
+            if (!changesOpen) BackHandler { back() }
+            when {
+                changesOpen && page is PullPage -> ChangesScreen(shortName(open.repo) + " #" + page.number, changes, changesError, changes == null && changesError.isEmpty(), { changesOpen = false }) { changesRefresh++ }
+                page is PullPage -> PullScreen(page, needs?.checks?.get(pullKey(page.repo, page.number)), if (sheet == null) doing else Doing(doing.busy), canChange, back, { changesOpen = true }, { doing = Doing(); sheet = "merge" }, { doing = Doing(); sheet = "comment" }, { doing = Doing(); sheet = if (it) "open" else "close" }) { openWeb(page.url) }
+                page is IssuePage -> IssueScreen(page, if (sheet == null) doing else Doing(doing.busy), canChange, back, { doing = Doing(); sheet = "comment" }, { doing = Doing(); sheet = if (it) "open" else "close" }) { openWeb(page.url) }
+                page is RunPage -> RunScreen(page, if (sheet == null) doing else Doing(doing.busy), canChange, back, { doing = Doing(); sheet = "again" }) { openWeb(page.url) }
+                else -> {
+                    val (title, address) = when (open) { is Item.Pull -> "Pull request #${open.number}" to "pull/${open.number}"; is Item.Issue -> "Issue #${open.number}" to "issues/${open.number}"; is Item.Run -> "Check" to "actions/runs/${open.run}" }
+                    WaitScreen(title, shortName(open.repo), itemError, back, { itemRefresh++ }) { openWeb("https://github.com/${open.repo}/$address") }
+                }
+            }
+        }
         codeOpen && selected != null -> CodeExplorer(token, selected!!.words("full_name"), selected!!.words("default_branch")) { codeOpen = false }
         selected != null -> {
             val repo = selected!!
-            BackHandler { selected = null }
-            RepoScreen(repo, inspection, inspectionFailed, needs?.checks.orEmpty(), repoTab, changesAllowed && repo.optJSONObject("permissions")?.optBoolean("admin") == true, { repoTab = it }, { selected = null }, { codeOpen = true }, ::openWeb) { deleting = true }
+            val name = repo.words("full_name")
+            val canChange = changesAllowed && !repo.optBoolean("archived")
+            BackHandler { doing = Doing(); selected = null }
+            RepoScreen(
+                repo, inspection, inspectionFailed, needs?.checks.orEmpty(), repoTab, canChange, canChange && repo.optJSONObject("permissions")?.optBoolean("admin") == true, if (sheet == null) doing.message else null,
+                { repoTab = it }, { doing = Doing(); selected = null }, { codeOpen = true }, ::openWeb,
+                { row -> when { row.run > 0 -> openItem(Item.Run(name, row.run)); row.number > 0 && repoTab == "Issues" -> openItem(Item.Issue(name, row.number)); row.number > 0 -> openItem(Item.Pull(name, row.number)); row.url != null -> openWeb(row.url) } },
+                { doing = Doing(); sheet = "stage" }, { doing = Doing(); sheet = "issue" },
+            ) { deleting = true }
         }
         else -> {
             BackHandler(tab != "Home") { tab = "Home" }
             Scaffold(containerColor = LocalBlue.current.ground, contentWindowInsets = WindowInsets(0, 0, 0, 0), bottomBar = { BottomBar(tab) { focus.clearFocus(); focusSearch = false; tab = it } }) { padding ->
                 val under = PaddingValues(bottom = padding.calculateBottomPadding())
-                PullToRefreshBox(busy && connected && needs != null, { if (!busy) refresh++ }) { when (tab) {
-                    "Home" -> HomeScreen(needs, progress, error.ifBlank { null }, under, { focusSearch = true; tab = "Repos" }, { refresh++ }, { item -> repoNamed(item.repo)?.let { openRepo(it, if (item.number == null) "Checks" else "Pull requests") } ?: openWeb(item.url) }, { name -> repoNamed(name)?.let { openRepo(it) } }) { tab = "Repos" }
+                CompositionLocalProvider(LocalProfile provides if (connected) ProfileButton(photo, login) { tab = "Settings" } else null) { PullToRefreshBox(busy && connected && needs != null, { if (!busy) refresh++ }) { when (tab) {
+                    "Home" -> HomeScreen(needs, progress, error.ifBlank { null }, under, { focusSearch = true; tab = "Repos" }, { refresh++ }, { w -> when { w.number != null -> openItem(Item.Pull(w.repo, w.number)); w.run > 0 -> openItem(Item.Run(w.repo, w.run)); else -> openWeb(w.url) } }, { name -> repoNamed(name)?.let { openRepo(it) } }) { tab = "Repos" }
                     "Repos" -> ReposScreen(
                         repos.filter { visibilityMatches(filter, it.optBoolean("private"), it.optBoolean("archived")) }.let { list -> if (byName) list.sortedBy { it.words("name").lowercase() } else list },
                         repos.size, filter, byName, SearchView(query, searching, found, searchError), showRepositoryCreate(tab, connected, changesAllowed, busy) && !searching, focusSearch, under,
                         { query = it.take(100) }, { focus.clearFocus(); searchRetry++ }, { filter = it }, { byName = !byName }, { creating = true }, { openRepo(it) },
                     )
-                    "Activity" -> ActivityScreen(events, events == null && !offline, totals, under, { refresh++ }) { e -> e.optJSONObject("repo")?.words("name")?.let { repoNamed(it) }?.let { repo -> { openRepo(repo) } } }
+                    "Activity" -> ActivityScreen(events, events == null && !offline, totals, under, { refresh++ }) { e -> itemOf(e)?.let { next -> { openItem(next) } } ?: e.optJSONObject("repo")?.words("name")?.let { repoNamed(it) }?.let { repo -> { openRepo(repo) } } }
                     "Inbox" -> InboxScreen(inbox, inboxStatus, inboxStatus == "Not loaded", browserMissing, under, { refresh++ }, { openWeb("https://github.com/notifications") }) { tab = "Settings" }
                     else -> SettingsScreen(SettingsView(login, photo, ownPhoto, photoBusy, photoError.ifBlank { error }, appearance, screenshotsBlocked, changesAllowed, busy, version), actions, under)
-                } }
+                } } }
+            }
+        }
+    }
+    val sheetRepo = item?.repo ?: selected?.words("full_name")
+    val hidden = sheetRepo?.let { repoFor(it) }?.optBoolean("private") == true
+    val closeSheet = { sheet = null; doing = Doing() }
+    val page = itemPage
+    when {
+        sheet == "token" -> AskSheet("Use another token?", "This disconnects GitHub on this phone. Have the new token ready.", "Disconnect", Doing(busy, error.ifBlank { null }), closeSheet) { actions.disconnect() }
+        sheetRepo == null -> Unit
+        sheet == "merge" && page is PullPage -> MergeSheet(page, doing, closeSheet) { act(Ability.MERGE, sheetRepo, "Merged into ${page.base}.") { api, id -> api.merge(sheetRepo, id, page) } }
+        sheet == "again" && page is RunPage -> AskSheet("Run the failed jobs again?", "GitHub starts them on ${page.branch} in ${shortName(sheetRepo)}. This uses your GitHub minutes.", "Run again", doing, closeSheet) { act(Ability.RERUN, sheetRepo, "GitHub started it again.") { api, id -> api.runAgain(sheetRepo, id, page.run) } }
+        sheet == "stage" -> StageSheet(sheetRepo, !hidden, repoFor(sheetRepo)?.let { stageOf(topicsOf(it)) }, doing, closeSheet) { stage ->
+            act(Ability.STAGE, sheetRepo, "The stage is now $stage.") { api, id ->
+                val topics = org.json.JSONArray(api.setStage(sheetRepo, id, stage))
+                scope.launch { selected = selected?.let { JSONObject(it.toString()).put("topics", topics) } }
+            }
+        }
+        sheet == "issue" -> WriteSheet("New issue in ${shortName(sheetRepo)}", !hidden, true, doing, closeSheet) { title, text -> act(Ability.WRITE, sheetRepo, "The issue is open.") { api, id -> api.newIssue(sheetRepo, id, title, text) } }
+        page is PullPage || page is IssuePage -> {
+            val number = (page as? PullPage)?.number ?: (page as IssuePage).number
+            val kind = if (page is PullPage) "pull request" else "issue"
+            when (sheet) {
+                "comment" -> WriteSheet("Comment on #$number", !hidden, false, doing, closeSheet) { _, text -> act(Ability.WRITE, sheetRepo, "Your comment is on GitHub.") { api, id -> api.comment(sheetRepo, id, number, text) } }
+                "close" -> AskSheet("Close this $kind?", if (page is PullPage) "Nothing is merged. You can open it again later." else "You can open it again later.", "Close it", doing, closeSheet) { act(Ability.WRITE, sheetRepo, "Closed.") { api, id -> api.setOpen(sheetRepo, id, number, false) } }
+                "open" -> AskSheet("Open this $kind again?", "It goes back to the open ones.", "Open it", doing, closeSheet) { act(Ability.WRITE, sheetRepo, "Open again.") { api, id -> api.setOpen(sheetRepo, id, number, true) } }
             }
         }
     }
     if (creating) CreateDialog(busy, error, { creating = false }) { name, about, hidden -> change { it.create(name, about, hidden) } }
     if (deleting) selected?.let { repo -> DeleteDialog(repo.words("full_name"), busy, error, { deleting = false }) { typed -> change { it.remove(repo.words("full_name"), typed, repo.optLong("id")) } } }
+}
+
+/** Events about one pull request or issue open it. All others open the repository. */
+internal fun itemOf(event: JSONObject): Item? {
+    val repo = event.optJSONObject("repo")?.words("name").orEmpty()
+    val payload = event.optJSONObject("payload")
+    val issue = payload?.optJSONObject("issue")
+    val number = eventNumber(payload).removePrefix(" #").toIntOrNull() ?: return null
+    if (runCatching { repoPath(repo) }.isFailure) return null
+    return when {
+        event.words("type").startsWith("PullRequest") || issue?.isNull("pull_request") == false -> Item.Pull(repo, number)
+        event.words("type").startsWith("Issue") -> Item.Issue(repo, number)
+        else -> null
+    }
 }
 
 internal fun activityTotals(issues: Int?, runs: WorkflowOverview?): String? = listOfNotNull(

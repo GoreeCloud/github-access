@@ -18,8 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.Role
@@ -60,6 +62,16 @@ internal fun QuietButton(text: String, modifier: Modifier = Modifier, enabled: B
     ) { Text(text, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center) }
 }
 
+/** The person's picture at the top right. It opens the profile and settings. Not provided on pages without an account. */
+internal class ProfileButton(val photo: android.graphics.Bitmap?, val login: String, val open: () -> Unit)
+internal val LocalProfile = androidx.compose.runtime.compositionLocalOf<ProfileButton?> { null }
+
+@Composable
+internal fun ProfilePicture() {
+    val profile = LocalProfile.current ?: return
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Open settings", role = Role.Button, onClick = profile.open).semantics { contentDescription = "Your profile and settings" }, Alignment.Center) { Avatar(profile.photo, profile.login, Modifier.size(44.dp)) }
+}
+
 /** Product name and actions, then what the screen says. */
 @Composable
 internal fun TopArea(title: String, subtitle: String?, actions: @Composable RowScope.() -> Unit = {}) {
@@ -69,6 +81,7 @@ internal fun TopArea(title: String, subtitle: String?, actions: @Composable RowS
             AppMark(32.dp)
             Text("GitHub Access", Modifier.weight(1f), color = b.onTop, style = MaterialTheme.typography.titleSmall)
             actions()
+            ProfilePicture()
         }
         Spacer(Modifier.height(20.dp))
         Text(title, Modifier.semantics { heading() }, color = b.onTop, style = MaterialTheme.typography.headlineLarge)
@@ -117,6 +130,16 @@ internal fun Notice(text: String, action: String? = null, onAction: () -> Unit =
         Glyph(R.drawable.gc_alert, tint = b.text, modifier = Modifier.size(22.dp))
         Text(text, Modifier.weight(1f), color = b.text, style = MaterialTheme.typography.bodyMedium)
         if (action != null) TextButton(onAction) { Text(action) }
+    }
+}
+
+/** Keeps the color behind the phone's white clock when the page scrolls under it. */
+@Composable
+internal fun Modifier.clockBand(color: Color, shown: () -> Boolean = { true }): Modifier {
+    val high = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
+    return drawWithContent {
+        drawContent()
+        if (shown()) drawRect(color, size = Size(size.width, high))
     }
 }
 

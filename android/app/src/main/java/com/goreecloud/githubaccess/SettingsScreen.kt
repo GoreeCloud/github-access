@@ -38,13 +38,14 @@ internal interface SettingsActions {
     fun blockScreenshots(on: Boolean)
     fun allowChanges(on: Boolean)
     fun report()
+    fun token()
     fun disconnect()
 }
 
 @Composable
 internal fun SettingsScreen(view: SettingsView, act: SettingsActions, bottom: PaddingValues) {
     val b = LocalBlue.current
-    LazyColumn(Modifier.fillMaxSize().background(b.ground), contentPadding = bottom) {
+    LazyColumn(Modifier.fillMaxSize().background(b.ground).clockBand(b.top), contentPadding = bottom) {
         item { TopArea("Settings", if (view.login.isBlank()) "Not connected" else "Connected as " + view.login) }
         item {
             Heading("Profile")
@@ -71,12 +72,12 @@ internal fun SettingsScreen(view: SettingsView, act: SettingsActions, bottom: Pa
         item {
             Heading("Privacy")
             SettingRow(R.drawable.gc_shield, "Block screenshots", "Also blocks screen recording and sharing. The token page is always blocked.", view.blockScreenshots, change = act::blockScreenshots)
-            Note("Your GitHub token is encrypted and stays on this phone.")
+            if (view.login.isNotBlank()) SettingLink(R.drawable.gc_lock, "What your token can do", "It is encrypted and stays on this phone.", open = act::token) else Note("Your GitHub token is encrypted and stays on this phone.")
             Line()
         }
         item {
             Heading("Repositories")
-            SettingRow(R.drawable.gc_repo, "Allow changes", if (view.changesAllowed) "You can create and delete repositories, if GitHub lets you." else "Read only. Nothing on GitHub can be changed from here.", view.changesAllowed, view.login.isNotBlank() && !view.busy, act::allowChanges)
+            SettingRow(R.drawable.gc_repo, "Allow changes", if (view.changesAllowed) "You can change things on GitHub, if your token and GitHub let you." else "Read only. Nothing on GitHub can be changed from here.", view.changesAllowed, view.login.isNotBlank() && !view.busy, act::allowChanges)
             Line()
         }
         item {

@@ -26,7 +26,7 @@ internal fun inspectionPaths(name:String):List<String> {
  val path=repoPath(name)
  return listOf(path+"/branches?per_page=20",path+"/commits?per_page=10",path+"/actions/runs?per_page=10")
 }
-internal data class RepoInspection(val branches:List<JSONObject>?,val commits:List<JSONObject>?,val runs:List<JSONObject>?,val pulls:List<JSONObject>?=null)
+internal data class RepoInspection(val branches:List<JSONObject>?,val commits:List<JSONObject>?,val runs:List<JSONObject>?,val pulls:List<JSONObject>?=null,val issues:List<JSONObject>?=null,val releases:List<JSONObject>?=null)
 internal fun pullsPath(name:String)=repoPath(name)+"/pulls?state=open&sort=updated&direction=desc&per_page=30"
 internal const val FILE_LIMIT=128*1024
 internal fun encodeSegment(value:String)=URLEncoder.encode(value, "UTF-8").replace("+","%20")
@@ -46,6 +46,12 @@ internal fun boundedApiResponse(input:java.io.InputStream):String{
  val buffer=ByteArray(8192)
  while(true){val n=input.read(buffer);if(n<0)break;if(n==0)continue;require(out.size()+n<=4*1024*1024){"GitHub response exceeds preview limit"};out.write(buffer,0,n)}
  return out.toString(Charsets.UTF_8.name())
+}
+/** Only the end is kept, however long the log is. Reading stops at 64 MiB. */
+internal fun lastBytes(input:java.io.InputStream,keep:Int=64*1024):String{
+ var kept=ByteArray(0);val buffer=ByteArray(16*1024);var total=0L
+ while(total<64L*1024*1024){val n=input.read(buffer);if(n<0)break;total+=n;kept+=buffer.copyOf(n);if(kept.size>keep*2)kept=kept.copyOfRange(kept.size-keep,kept.size)}
+ return String(if(kept.size>keep)kept.copyOfRange(kept.size-keep,kept.size) else kept,Charsets.UTF_8)
 }
 internal fun requireWrite(enabled:Boolean){check(enabled){"Read-only session. Enable repository management in Settings."}}
 internal data class FileEntry(val name:String,val type:String,val size:Long)
@@ -69,8 +75,13 @@ internal fun repositorySearchError(status:Int)=when(status){
  422->"GitHub could not accept this search. Check the query and repository permissions."
  else->"GitHub search failed. Check your connection and try again."
 }
-internal class GitHubHttpException(val status:Int):Exception("GitHub request failed ("+status+"). Check permissions and rate limits.")
-internal class GitHubApi(private val token:String,private val allowWrites:Boolean=false):NeedsSource {
+/** reason is what GitHub says about it, cut short. It never holds the token. */
+internal class GitHubHttpException(val status:Int,val reason:String=""):Exception("GitHub request failed ("+status+"). Check permissions and rate limits.")
+internal class GitHubApi(private val token:String,private val allowWrites:Boolean=false):NeedsSource,Wire {
+ /** When the token ends, as GitHub said with its last answer. */
+ @Volatile var ends:String?=null
+  private set
+ override fun alerts(repo:String)=list(alertsPath(repo))
  override fun openPulls(account:String,which:String?):PullSearch{
   val found=JSONObject(request(openPullsPath(account,which)))
   val items=found.getJSONArray("items")
@@ -80,6 +91,7 @@ internal class GitHubApi(private val token:String,private val allowWrites:Boolea
   val runs=JSONObject(request(defaultBranchRunsPath(repo,branch))).getJSONArray("workflow_runs")
   return List(runs.length()){runs.getJSONObject(it)}
  }
+ override fun send(path:String,method:String,body:JSONObject?)=request(path,method,body)
  private fun request(path:String, method:String="GET", body:JSONObject?=null):String {
   if(method!="GET")requireWrite(allowWrites)
   require(path.startsWith("/") && !path.startsWith("//") && !path.contains('\\'))
@@ -93,9 +105,27 @@ internal class GitHubApi(private val token:String,private val allowWrites:Boolea
    conn.setRequestProperty("X-GitHub-Api-Version","2022-11-28")
    if(body!=null){conn.doOutput=true;conn.setRequestProperty("Content-Type","application/json");conn.outputStream.use{it.write(body.toString().toByteArray(Charsets.UTF_8))}}
    val status=conn.responseCode
-   if(status !in 200..299)throw GitHubHttpException(status)
+   conn.getHeaderField("github-authentication-token-expiration")?.let{ends=it}
+   if(status !in 200..299)throw GitHubHttpException(status,runCatching{JSONObject(conn.errorStream.use{boundedApiResponse(it)}).optString("message").take(300)}.getOrDefault(""))
    return if(status==204) "" else conn.inputStream.use{boundedApiResponse(it)}
   } finally { conn.disconnect() }
+ }
+ /** The end of one job's log. GitHub answers with another address, which gets no token. */
+ fun log(repo:String,job:Long):List<String>{
+  require(job>0){"Invalid number"}
+  val conn=URL("https://api.github.com"+repoPath(repo)+"/actions/jobs/"+job+"/logs").openConnection() as HttpURLConnection
+  val location=try{
+   conn.instanceFollowRedirects=false;conn.connectTimeout=15000;conn.readTimeout=20000
+   conn.setRequestProperty("Authorization","Bearer "+token);conn.setRequestProperty("X-GitHub-Api-Version","2022-11-28")
+   if(conn.responseCode!=302)throw GitHubHttpException(conn.responseCode)
+   conn.getHeaderField("Location")
+  }finally{conn.disconnect()}
+  val stored=logAddress(location).openConnection() as HttpURLConnection
+  try{
+   stored.instanceFollowRedirects=false;stored.connectTimeout=15000;stored.readTimeout=20000
+   if(stored.responseCode!=200)throw GitHubHttpException(stored.responseCode)
+   return logEnd(stored.inputStream.use{lastBytes(it)})
+  }finally{stored.disconnect()}
  }
  fun user()=JSONObject(request("/user"))
  fun repos():List<JSONObject>{
@@ -132,7 +162,10 @@ internal class GitHubApi(private val token:String,private val allowWrites:Boolea
    runCatching{list(paths[0])}.getOrNull(),
    runCatching{list(paths[1])}.getOrNull(),
    runCatching{val arr=JSONObject(request(paths[2])).getJSONArray("workflow_runs");List(arr.length()){arr.getJSONObject(it)}}.getOrNull(),
-   runCatching{list(pullsPath(name))}.getOrNull()
+   runCatching{list(pullsPath(name))}.getOrNull(),
+   // GitHub lists pull requests as issues too.
+   runCatching{list(repoPath(name)+"/issues?state=open&sort=updated&direction=desc&per_page=50").filter{it.isNull("pull_request")}}.getOrNull(),
+   runCatching{list(repoPath(name)+"/releases?per_page=20")}.getOrNull()
   )
  }
  fun snapshot(name:String,branch:String):String{
