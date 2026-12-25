@@ -16,7 +16,8 @@ for node in root.iter("node"):
     controls += 1
     said = " ".join(filter(None, (n.get("text") or n.get("content-desc") for n in node.iter("node"))))
     x1, y1, x2, y2 = bounds(node)
-    if not said and node.get("class") != "android.widget.EditText":
+    sliver = y2 >= high and y2 - y1 < 44 * scale  # its name is still below the edge; the scrolled picture checks it
+    if not said and not sliver and node.get("class") != "android.widget.EditText":
         problems.append(f"no name at {node.get('bounds')}")
     cut = x1 <= 0 or y1 <= 0 or x2 >= wide or y2 >= high  # a scrolled row can be partly outside
     if not cut and min(x2 - x1, y2 - y1) < 44 * scale:

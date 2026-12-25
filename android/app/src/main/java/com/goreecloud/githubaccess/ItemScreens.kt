@@ -75,7 +75,7 @@ private fun Page(top: @Composable () -> Unit, doing: Doing, foot: @Composable Ro
             if (doing.message != null) item { Notice(doing.message) }
             body()
         }
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp), content = foot)
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp), content = foot)
     }
 }
 
@@ -110,9 +110,9 @@ internal fun PullScreen(page: PullPage, checksFromList: Boolean?, doing: Doing, 
     }
     Page({ PageTop(page.title, facts, onBack) { MoreMenu(menu) } }, doing, {
         val ready = page.state == "ready" && page.conflicts != true
-        if (canChange && ready) MainButton("Merge", Modifier.weight(1f), !doing.busy, onMerge)
-        if (canChange) (if (ready) QuietButton("Comment", Modifier.weight(1f), !doing.busy, onClick = onComment) else MainButton("Comment", Modifier.weight(1f), !doing.busy, onComment))
-        else MainButton("Open on GitHub", Modifier.weight(1f), onClick = onGitHub)
+        if (canChange && ready) MainButton("Merge", Modifier.weight(1f).fillMaxHeight(), !doing.busy, onMerge)
+        if (canChange) (if (ready) QuietButton("Comment", Modifier.weight(1f).fillMaxHeight(), !doing.busy, onClick = onComment) else MainButton("Comment", Modifier.weight(1f).fillMaxHeight(), !doing.busy, onComment))
+        else MainButton("Open on GitHub", Modifier.weight(1f).fillMaxHeight(), onClick = onGitHub)
     }) {
         if (page.conflicts == true && open) item { Notice("This has conflicts with ${page.base}. They have to be solved before it can be merged.") }
         if (page.state == "draft") item { Note("This is a draft. It is still being worked on.") }
@@ -138,9 +138,9 @@ internal fun IssueScreen(page: IssuePage, doing: Doing, canChange: Boolean, onBa
     val facts = (listOf(shortName(page.repo) + " #" + page.number, if (page.open) "open" else "closed") + page.labels.take(3)).joinToString(" · ")
     Page({ PageTop(page.title, facts, onBack) { MoreMenu(listOf("Open on GitHub" to onGitHub)) } }, doing, {
         if (canChange) {
-            MainButton("Comment", Modifier.weight(1f), !doing.busy, onComment)
-            QuietButton(if (page.open) "Close issue" else "Open again", Modifier.weight(1f), !doing.busy) { onOpen(!page.open) }
-        } else MainButton("Open on GitHub", Modifier.weight(1f), onClick = onGitHub)
+            MainButton("Comment", Modifier.weight(1f).fillMaxHeight(), !doing.busy, onComment)
+            QuietButton(if (page.open) "Close issue" else "Open again", Modifier.weight(1f).fillMaxHeight(), !doing.busy) { onOpen(!page.open) }
+        } else MainButton("Open on GitHub", Modifier.weight(1f).fillMaxHeight(), onClick = onGitHub)
     }) { talk(page.said, "") }
 }
 
@@ -149,8 +149,8 @@ internal fun RunScreen(page: RunPage, doing: Doing, canChange: Boolean, onBack: 
     val b = LocalBlue.current
     Page({ PageTop(page.title, listOf(shortName(page.repo), page.branch, ago(page.at)).filter { it.isNotBlank() }.joinToString(" · "), onBack) }, doing, {
         val again = canChange && page.mark == Mark.FAILED
-        if (again) MainButton("Run again", Modifier.weight(1f), !doing.busy, onAgain)
-        if (again) QuietButton("Open on GitHub", Modifier.weight(1f), onClick = onGitHub) else MainButton("Open on GitHub", Modifier.weight(1f), onClick = onGitHub)
+        if (again) MainButton("Run again", Modifier.weight(1f).fillMaxHeight(), !doing.busy, onAgain)
+        if (again) QuietButton("Open on GitHub", Modifier.weight(1f).fillMaxHeight(), onClick = onGitHub) else MainButton("Open on GitHub", Modifier.weight(1f).fillMaxHeight(), onClick = onGitHub)
     }) {
         item { Heading(if (page.mark == Mark.FAILED) "Steps" else "Jobs") }
         steps(page.steps, "GitHub lists no steps.")
@@ -171,8 +171,8 @@ internal fun RunScreen(page: RunPage, doing: Doing, canChange: Boolean, onBack: 
 @Composable
 internal fun WaitScreen(title: String, facts: String, error: String?, onBack: () -> Unit, onRetry: () -> Unit, onGitHub: () -> Unit) =
     Page({ PageTop(title, facts, onBack) }, Doing(), {
-        if (error != null) MainButton("Try again", Modifier.weight(1f), onClick = onRetry)
-        if (error != null) QuietButton("Open on GitHub", Modifier.weight(1f), onClick = onGitHub) else Spacer(Modifier.height(54.dp))
+        if (error != null) MainButton("Try again", Modifier.weight(1f).fillMaxHeight(), onClick = onRetry)
+        if (error != null) QuietButton("Open on GitHub", Modifier.weight(1f).fillMaxHeight(), onClick = onGitHub) else Spacer(Modifier.height(54.dp))
     }) { item { Note(error ?: "Reading from GitHub…", Modifier.padding(top = 12.dp)) } }
 
 @Composable
@@ -183,8 +183,8 @@ internal fun TokenScreen(end: String?, found: Map<Ability, Boolean>, checking: B
             IconButton(onCheck, Modifier.size(48.dp), enabled = !checking) { Glyph(R.drawable.gc_sync, "Check again", b.onTop) }
         }
     }, Doing(checking, error), {
-        MainButton("Change the token", Modifier.weight(1f), onClick = onChange)
-        QuietButton("Close", Modifier.weight(1f), onClick = onBack)
+        MainButton("Change the token", Modifier.weight(1f).fillMaxHeight(), onClick = onChange)
+        QuietButton("Close", Modifier.weight(1f).fillMaxHeight(), onClick = onBack)
     }) {
         items(Ability.entries) { a ->
             val may = found[a]
@@ -212,7 +212,8 @@ internal fun TokenScreen(end: String?, found: Map<Ability, Boolean>, checking: B
 @Composable
 private fun Sheet(title: String, busy: Boolean, close: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
     val b = LocalBlue.current
-    ModalBottomSheet({ if (!busy) close() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = if (b.dark) b.bar else b.ground, contentColor = b.text, dragHandle = null) {
+    ModalBottomSheet({ if (!busy) close() }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), containerColor = if (b.dark) b.bar else b.ground, contentColor = b.text, dragHandle = null,
+        properties = ModalBottomSheetProperties(isAppearanceLightStatusBars = false, isAppearanceLightNavigationBars = !b.dark)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(start = 22.dp, end = 22.dp, top = 26.dp, bottom = 20.dp)) {
             Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(8.dp))
@@ -223,9 +224,9 @@ private fun Sheet(title: String, busy: Boolean, close: () -> Unit, body: @Compos
 
 @Composable
 private fun SheetButtons(no: String, yes: String, busy: Boolean, enabled: Boolean, close: () -> Unit, act: () -> Unit) =
-    Row(Modifier.fillMaxWidth().padding(top = 20.dp), Arrangement.spacedBy(10.dp)) {
-        QuietButton(no, Modifier.weight(1f), !busy, onClick = close)
-        MainButton(yes, Modifier.weight(1f), enabled && !busy, act)
+    Row(Modifier.fillMaxWidth().padding(top = 20.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
+        QuietButton(no, Modifier.weight(1f).fillMaxHeight(), !busy, onClick = close)
+        MainButton(yes, Modifier.weight(1f).fillMaxHeight(), enabled && !busy, act)
     }
 
 @Composable

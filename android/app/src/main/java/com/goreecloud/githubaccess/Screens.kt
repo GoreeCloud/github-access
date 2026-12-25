@@ -230,7 +230,7 @@ internal fun RepoScreen(
                 Column(Modifier.fillMaxWidth().background(b.top).padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp)) {
                     Text(repo.words("name"), Modifier.semantics { heading() }, color = b.onTop, style = MaterialTheme.typography.headlineLarge)
                     Text(repo.words("description").ifBlank { "No description yet." }, Modifier.padding(top = 6.dp, bottom = 6.dp), color = b.softTop, style = MaterialTheme.typography.bodyLarge)
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                    FlowRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(18.dp), Arrangement.spacedBy(8.dp)) {
                         Fact("License", licenseOf(repo))
                         Fact("Stage", stageOf(topicsOf(repo)) ?: "Not set", if (canManage) onStage else null)
                         Fact("Release", if (details == null && !failed) "Reading…" else newestRelease(details?.releases))
@@ -263,9 +263,9 @@ internal fun RepoScreen(
             }
             item { Note(repoFacts(repo) + repo.words("default_branch").let { if (it.isBlank()) "" else " · $it" }, Modifier.padding(vertical = 8.dp)) }
         }
-        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp), Arrangement.spacedBy(10.dp)) {
-            MainButton("Browse files", Modifier.weight(1f), onClick = onBrowse)
-            QuietButton("Open on GitHub", Modifier.weight(1f)) { onGitHub("https://github.com/$full") }
+        Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 14.dp).height(IntrinsicSize.Max), Arrangement.spacedBy(10.dp)) {
+            MainButton("Browse files", Modifier.weight(1f).fillMaxHeight(), onClick = onBrowse)
+            QuietButton("Open on GitHub", Modifier.weight(1f).fillMaxHeight()) { onGitHub("https://github.com/$full") }
         }
     }
 }
