@@ -34,4 +34,6 @@ dependencies {
  implementation("androidx.compose.foundation:foundation:1.13.0")
  implementation("androidx.compose.material3:material3:1.5.0")
  testImplementation("junit:junit:4.13.2")
+ // Tests only: android.jar has an empty stand-in for org.json.
+ testImplementation("org.json:json:20250517")
 }
