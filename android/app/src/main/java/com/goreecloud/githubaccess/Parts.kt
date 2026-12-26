@@ -66,10 +66,11 @@ internal fun QuietButton(text: String, modifier: Modifier = Modifier, enabled: B
 internal class ProfileButton(val photo: android.graphics.Bitmap?, val login: String, val open: () -> Unit)
 internal val LocalProfile = androidx.compose.runtime.compositionLocalOf<ProfileButton?> { null }
 
+/** A picture is much brighter than the see-through button beside it, so at 44 dp it looked bigger. At 40 dp both look the same size. The touch area stays 48 dp. */
 @Composable
 internal fun ProfilePicture() {
     val profile = LocalProfile.current ?: return
-    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Open settings", role = Role.Button, onClick = profile.open).semantics { contentDescription = "Your profile and settings" }, Alignment.Center) { Avatar(profile.photo, profile.login, Modifier.size(44.dp)) }
+    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = "Open settings", role = Role.Button, onClick = profile.open).semantics { contentDescription = "Your profile and settings" }, Alignment.Center) { Avatar(profile.photo, profile.login, Modifier.size(40.dp)) }
 }
 
 /** Product name and actions, then what the screen says. */

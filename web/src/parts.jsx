@@ -45,7 +45,7 @@ export const State=({badge,title,text,children})=><section className={'state '+b
 export const Notice=({children,action,onAction,good})=><div className="notice" role="status">{good?<Mark mark="passed" size={22}/>:<Icon name="alert"/>}<span>{children}</span>{action&&<button type="button" className="link" onClick={onAction}>{action}</button>}</div>;
 export const Outside=({href,children,className='quiet'})=><a className={className} href={href} target="_blank" rel="noreferrer">{children}</a>;
 
-export function Avatar({login,size=44}){
+export function Avatar({login,size=40}){
  const [failed,setFailed]=useState(false);
  useEffect(()=>setFailed(false),[login]);
  return <span className={'face face-'+size}>{login&&!failed?<img src="/api/picture" alt="" width={size} height={size} onError={()=>setFailed(true)}/>:(login?.[0]??'G').toUpperCase()}</span>;

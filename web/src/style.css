@@ -36,7 +36,8 @@ h2[tabindex]:focus,.sheet:focus{outline:none}
 .round.plain{background:none;color:inherit}
 .profile{flex:none;width:48px;height:48px;border-radius:50%;display:grid;place-items:center;padding:0}
 .face{display:grid;place-items:center;overflow:hidden;border-radius:50%;background:var(--quiet);color:var(--on-quiet);font-weight:700}
-.face-44{width:44px;height:44px;font-size:1.125rem}.face-68{width:68px;height:68px;font-size:1.625rem}
+/* A picture is much brighter than the see-through button beside it, so it is 40 px next to a button of 44 px. */
+.face-40{width:40px;height:40px;font-size:1.0625rem}.face-68{width:68px;height:68px;font-size:1.625rem}
 .face img{display:block;object-fit:cover}
 .choices{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 4px}
 .choice{min-height:44px;padding:8px 18px;border-radius:22px;background:var(--quiet);color:var(--on-quiet);font-weight:600}
