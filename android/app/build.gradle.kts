@@ -10,8 +10,8 @@ android {
   minSdk = 26
   targetSdk = 35
   testInstrumentationRunner = "com.goreecloud.githubaccess.SessionStoreInstrumentation"
-  versionCode = 17
-  versionName = "0.3.1-dev"
+  versionCode = 18
+  versionName = "0.3.2-dev"
  }
  compileOptions {
   sourceCompatibility = JavaVersion.VERSION_17

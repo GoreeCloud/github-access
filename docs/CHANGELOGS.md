@@ -1,12 +1,13 @@
 # GitHub Access — Changelog
 
-**Internal document revision:** rev.7  
-**Last edited:** 2026-12-25T16:25:47-06:00
+**Internal document revision:** rev.8  
+**Last edited:** 2026-12-26T16:53:33-06:00
 
 Developer preview. There is no signed or Stable release.
 
 ## Unreleased
 
+- Android 0.3.2-dev and web 0.3.2: the profile picture at the top is slightly smaller, so it looks as big as the button beside it.
 - Android 0.3.1-dev and web 0.3.1, after trying the new actions with a real account:
   - Failed checks and steps come first, and step names no longer show long version codes.
   - A new issue opens at once. Before, the list could still say that no issues are open.
