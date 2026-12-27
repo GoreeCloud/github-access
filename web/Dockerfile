@@ -2,7 +2,7 @@ FROM node:24-bookworm-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
-COPY index.html session.mjs session.test.mjs actions.mjs actions.test.mjs sw.js make-sw.mjs sw.test.mjs ./
+COPY index.html session.mjs session.test.mjs actions.mjs actions.test.mjs sw.js make-sw.mjs sw.test.mjs server.mjs identity.test.mjs ./
 COPY src ./src
 COPY public ./public
 RUN npm test && npm run build

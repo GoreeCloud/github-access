@@ -4,7 +4,7 @@ import {createApi,SERVER_SESSION,serverCall,sessionRequest} from './api.js';
 import {loadTheme,saveTheme,applyTheme} from './theme.js';
 import {ago,coverage,complete,draftLine,grouped,headline,loadNeeds,ownedRepos,shortName,summary} from './needs.js';
 import {eventRow,placeHash,readPlace,repoFacts,stageOf} from './pages.js';
-import {AppMark,Avatar,Icon,Notice,Outside,Pass,Row,Rows,State} from './parts.jsx';
+import {AppMark,Avatar,Icon,IdentityMark,Mark,Notice,Outside,Pass,Row,Rows,State} from './parts.jsx';
 import {FilesPage,ItemPage,RepoPage,TokenPage} from './Detail.jsx';
 import Sheets from './Sheets.jsx';
 import './style.css';
@@ -26,7 +26,12 @@ function useWide(){
  return wide;
 }
 
-function Connect({mode,onConnected,message}){
+const Entry=({children})=><div className="connect"><div className="connect-art"><Pass/></div><main><div className="connect-in"><div className="brand big"><AppMark size={52}/>GitHub Access</div>{children}</div></main></div>;
+/** The first step. The gate in front of this server does the rest and leads back to the same place. */
+const signInHref=()=>'/sign-in/start?to='+encodeURIComponent('/'+(/^#[A-Za-z0-9_.\-/]{1,600}$/.test(location.hash)?location.hash:''));
+const SignIn=()=><Entry><h1>Your code is waiting</h1><p>Sign in with your GoreeCloud account to see what needs you.</p><a className="main with-identity" href={signInHref()} onClick={e=>{e.currentTarget.href=signInHref()}}><IdentityMark/>Continue with Identity</a></Entry>;
+
+function Connect({mode,onConnected,message,identity}){
  const [draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(message);
  async function connect(){
   if(busy||!draft.trim())return;
@@ -35,17 +40,16 @@ function Connect({mode,onConnected,message}){
   catch(e){setError(connectErrors[e.status]??(e.status?'The server could not finish this. Try again in a minute.':'No connection. Try again when you are back online.'))}
   finally{setBusy(false)}
  }
- return <div className="connect"><div className="connect-art"><Pass/></div><main><div className="connect-in">
-  <div className="brand big"><AppMark size={52}/>GitHub Access</div><h1>Connect your GitHub</h1><p>You do this once. The server encrypts your token, and this browser never keeps it.</p>
+ return <Entry>{identity&&<p className="step-done"><Mark mark="passed" size={22}/>Signed in with Identity</p>}<h1>Connect your GitHub</h1><p>You do this once. The server encrypts your token, and this browser never keeps it.</p>
   {mode==='unavailable'?<Notice>Sign-in is not set up on this server yet.</Notice>:<form onSubmit={e=>{e.preventDefault();connect()}}><label htmlFor="token">GitHub access token</label>{error&&<p id="token-error" className="error" role="alert">{error}</p>}<input id="token" type="password" autoComplete="off" placeholder="Paste your token" aria-describedby={error?'token-error':undefined} value={draft} onChange={e=>setDraft(e.target.value)}/><button className="main" disabled={busy||!draft.trim()}>{busy?'Connecting…':'Connect GitHub'}</button></form>}
-  <p><Outside href="https://github.com/settings/tokens" className="text">Create a token on GitHub</Outside></p>
- </div></main></div>;
+  <p><Outside href="https://github.com/settings/tokens" className="text">Create a token on GitHub</Outside>{identity&&<a className="text" href="/sign-in/out">Sign out</a>}</p>
+ </Entry>;
 }
 
 function App(){
  const [theme,setTheme]=useState(loadTheme);
  useEffect(()=>{applyTheme(theme);saveTheme(theme)},[theme]);
- const [mode,setMode]=useState('checking'),[token,setToken]=useState(''),[ended,setEnded]=useState(null);
+ const [mode,setMode]=useState('checking'),[token,setToken]=useState(''),[ended,setEnded]=useState(null),[identity,setIdentity]=useState(false);
  const [at,go]=usePlace(),wide=useWide();
  const [user,setUser]=useState(null),[repos,setRepos]=useState([]),[needs,setNeeds]=useState(null),[progress,setProgress]=useState([0,0]),[loading,setLoading]=useState(false),[error,setError]=useState(null),[refresh,setRefresh]=useState(0);
  const [events,setEvents]=useState(undefined),[issues,setIssues]=useState(null),[inbox,setInbox]=useState(undefined);
@@ -56,10 +60,12 @@ function App(){
  const request=useMemo(()=>token?createApi(token).request:null,[token]);
  const again=()=>setRefresh(n=>n+1);
 
- const check=useCallback(()=>{setMode('checking');sessionRequest().then(r=>{setMode('ready');if(r.connected)setToken(SERVER_SESSION)},e=>setMode(e.status===503?'unavailable':'offline'))},[]);
+ const enter=useCallback(r=>{setIdentity(r.identity===true);setMode(r.identity&&!r.signedIn?'sign-in':r.identity&&!r.allowed?'refused':'ready');if(r.connected)setToken(SERVER_SESSION);return r},[]);
+ const check=useCallback(()=>{setMode('checking');sessionRequest().then(enter,e=>setMode(e.status===503?'unavailable':'offline'))},[]);
  useEffect(check,[]);
  const forget=useCallback(words=>{setToken('');setUser(null);setRepos([]);setNeeds(null);setProgress([0,0]);setEvents(undefined);setInbox(undefined);setIssues(null);setError(null);setQuery('');setManage(true);setAsked(null);setMessage(null);setMay({});setEnds(null);setMayError(null);setEnded(words)},[]);
- const lost=useCallback(()=>forget('GitHub ended this sign-in. Connect again.'),[forget]);
+ // Either GitHub ended the token or GoreeCloud Identity ended the sign-in. The server knows which one.
+ const lost=useCallback(()=>{forget('GitHub ended this sign-in. Connect again.');sessionRequest().then(enter,()=>{})},[forget,enter]);
 
  useEffect(()=>{
   if(!token)return;let active=true;const api=createApi(token);
@@ -131,7 +137,9 @@ function App(){
 
  if(mode==='checking')return <div className="opening" role="status" aria-label="Opening GitHub Access"><AppMark size={104}/></div>;
  if(mode==='offline')return <div className="alone"><State badge="cross" title="No connection" text="Your sign-in is safe on the server. Try again when you are back online."><button type="button" className="main" onClick={check}>Try again</button></State></div>;
- if(!token)return <Connect mode={mode} message={ended} onConnected={()=>{setEnded(null);setToken(SERVER_SESSION)}}/>;
+ if(mode==='sign-in')return <SignIn/>;
+ if(mode==='refused')return <div className="alone"><State badge="lock" title="Not for this account" text="This GoreeCloud account may not use GitHub Access here. The person who runs the server can allow it."><a className="main" href="/sign-in/out">Use another account</a></State></div>;
+ if(!token)return <Connect identity={identity} mode={mode} message={ended} onConnected={()=>{setEnded(null);setToken(SERVER_SESSION)}}/>;
  if(!user&&!loading&&error)return <div className="alone"><State badge="cross" title={error.startsWith('No')?'No connection':'GitHub did not answer'} text="Your sign-in is safe on the server. Try again in a moment."><button type="button" className="main" onClick={again}>Try again</button><button type="button" className="text" onClick={create.disconnect}>Use another token</button></State></div>;
 
  const profile=<button type="button" className="profile" aria-label="Your profile and settings" onClick={()=>go({place:'settings'})}><Avatar login={user?.login}/></button>;
@@ -178,7 +186,7 @@ function App(){
       <section><h2>Look</h2><div className="choices" role="group" aria-label="Look">{[['Light','light'],['Dark','dark']].map(([l,v])=><button type="button" key={v} className="choice" aria-pressed={theme===v} onClick={()=>setTheme(v)}>{l}</button>)}</div></section>
       <section><h2>Privacy</h2><a className="setting" href="#settings/token"><Icon name="lock"/><span><strong>What your token can do</strong><small>It is encrypted on the server. This browser never keeps it.</small></span></a></section>
       <section><h2>Repositories</h2><label className="setting"><Icon name="repos"/><span><strong>Allow changes</strong><small>{manage?'You can change things on GitHub, if your token and GitHub let you.':'Read only. Nothing on GitHub can be changed from here.'}</small></span><input type="checkbox" role="switch" checked={manage} disabled={busy} onChange={e=>setManage(e.target.checked)}/></label></section>
-      <section><h2>Support</h2><a className="setting" href="https://github.com/GoreeCloud/github-access/issues/new" target="_blank" rel="noreferrer"><Icon name="external"/><span><strong>Report a problem</strong><small>Opens a public page on GitHub. Leave out private details.</small></span></a><button type="button" className="quiet wide-button bad" disabled={busy} onClick={()=>ask({sheet:'token'})}>Disconnect GitHub</button></section></div>}
+      <section><h2>Support</h2><a className="setting" href="https://github.com/GoreeCloud/github-access/issues/new" target="_blank" rel="noreferrer"><Icon name="external"/><span><strong>Report a problem</strong><small>Opens a public page on GitHub. Leave out private details.</small></span></a><button type="button" className="quiet wide-button bad" disabled={busy} onClick={()=>ask({sheet:'token'})}>Disconnect GitHub</button>{identity&&<a className="quiet wide-button" href="/sign-in/out">Sign out</a>}</section></div>}
     </div></>}
   </main></div>
   {open?shown.kind==='token'?<TokenPage {...{may,ends,manage,profile}} busy={mayBusy} error={mayError} back={leave} check={checkToken} change={()=>ask({sheet:'token'})}/>

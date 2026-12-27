@@ -103,6 +103,9 @@ button.row:hover:not(.chosen) strong,a.row:hover strong{text-decoration:underlin
 .connect-in{width:100%;max-width:400px;margin:0 auto}
 .connect h1{font-size:2.5rem;margin:26px 0 10px}.connect p{color:var(--muted);font-size:1.0625rem}.connect .text{padding-left:0}
 .connect form{display:grid;gap:10px;margin:28px 0 12px}
+.connect .with-identity{width:100%;margin-top:22px;gap:12px}.identity-mark{flex:none}
+.step-done{display:flex;align-items:center;gap:9px;margin:26px 0 0;font-weight:600}.connect .step-done{color:var(--passed-text)}.step-done+h1{margin-top:14px}
+.connect .text+.text{margin-left:22px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700}.brand.big{gap:14px;font-size:1.25rem}
 label{font-weight:600}
 input:not([type=checkbox]):not([type=radio]),textarea{width:100%;min-height:52px;padding:12px 16px;border:2px solid var(--field);border-radius:16px;background:transparent;color:var(--text);font-weight:400}

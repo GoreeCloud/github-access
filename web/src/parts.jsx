@@ -10,6 +10,9 @@ export const Dots=()=><svg aria-hidden="true" className="icon" viewBox="0 0 24 2
 
 export const AppMark=({size})=><img className="app-mark" src="/favicon.svg" width={size} height={size} alt=""/>;
 
+/** The approved icon of GoreeCloud Identity, from brand-assets. */
+export const IdentityMark=()=><svg className="identity-mark" viewBox="0 0 128 128" width="30" height="30" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#0C1222"/><g fill="none" strokeWidth="9" strokeLinecap="round"><path stroke="#5EF2C0" d="M24.5 63V60A39.5 39.5 0 0 1 103.5 60V63M40 63V60A24 24 0 0 1 88 60V63M64 60V63"/><path stroke="#4A7480" d="M24.5 79V84M40 79V104M64 79V106M88 79V98M103.5 79V92"/></g></svg>;
+
 /** Shape and color together say the state, so color is never the only sign. */
 const words={failed:'Failed',waiting:'Waiting for you',passed:'Passed',locked:'Not allowed'};
 export function Mark({mark,size=28}){
