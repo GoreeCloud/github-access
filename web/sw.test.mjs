@@ -17,11 +17,11 @@ async function build(page){
 const store=new Map();
 const caches={open:async name=>{if(!store.has(name))store.set(name,new Map());const c=store.get(name);return {put:async(k,v)=>{c.set(k,v)},match:async k=>c.get(k)?.clone()}},keys:async()=>[...store.keys()],delete:async name=>store.delete(name)};
 function start(worker,net){
- const on={};
- vm.runInNewContext(worker,{self:{addEventListener:(n,f)=>{on[n]=f},clients:{claim:async()=>{}},location:{origin}},caches,crypto,URL,Uint8Array,Error,Object,Promise,fetch:async r=>net(typeof r==='string'?r:new URL(r.url).pathname)});
+ const on={},preload={on:false,enable:async()=>{preload.on=true}};
+ vm.runInNewContext(worker,{self:{addEventListener:(n,f)=>{on[n]=f},clients:{claim:async()=>{}},registration:{navigationPreload:preload},location:{origin}},caches,crypto,URL,Uint8Array,Error,Object,Promise,fetch:async r=>net(typeof r==='string'?r:new URL(r.url).pathname)});
  const wait=async name=>{let p;on[name]({waitUntil:x=>{p=x}});await p};
- const ask=async(path,mode='no-cors',method='GET')=>{let p;on.fetch({request:{url:new URL(path,origin).href,mode,method},respondWith:x=>{p=x}});return p===undefined?null:(await p).text()};
- return {wait,ask};
+ const ask=async(path,mode='no-cors',method='GET',preloadResponse)=>{let p;on.fetch({preloadResponse,request:{url:new URL(path,origin).href,mode,method},respondWith:x=>{p=x}});return p===undefined?null:(await p).text()};
+ return {wait,ask,preload};
 }
 const from=files=>async path=>path in files?new Response(files[path]):new Response('missing',{status:404});
 const away=async()=>{throw new TypeError('no connection')};
@@ -43,6 +43,13 @@ test('online, the page comes from the server, and a server fault shows the kept 
  const w=start(one.worker,p=>net(p));await w.wait('install');
  net=async()=>new Response('newer page');assert.equal(await w.ask('/','navigate'),'newer page');
  net=async()=>new Response('fault',{status:503});assert.equal(await w.ask('/','navigate'),'one');
+});
+test('the browser\'s own request for a page is used first, so that a sign-in gate can recognise it',async()=>{
+ store.clear();const one=await build('one');let asked=0;const w=start(one.worker,async p=>{asked++;return from(one.files)(p)});
+ await w.wait('install');assert.equal(w.preload.on,false);await w.wait('activate');assert.equal(w.preload.on,true);asked=0;
+ assert.equal(await w.ask('/','navigate','GET',Promise.resolve(new Response('own request'))),'own request');assert.equal(asked,0);
+ assert.equal(await w.ask('/','navigate','GET',Promise.reject(new TypeError('no connection'))),'one');assert.equal(asked,0);
+ assert.equal(await w.ask('/','navigate','GET',Promise.resolve(undefined)),'one');assert.equal(asked,1);
 });
 test('a version that did not arrive whole is not kept, and the earlier one stays until the new one is active',async()=>{
  store.clear();const one=await build('one'),two=await build('two');

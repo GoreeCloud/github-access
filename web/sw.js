@@ -18,19 +18,22 @@ async function keep(){
 const kept=async path=>(await caches.open(CACHE)).match(path);
 
 // Online, the page always comes from the server, so a new version or a withdrawn one counts at once.
-async function page(request){
- try{const answer=await fetch(request);if(answer.status<500)return answer;return await kept('/')??answer}
- catch(e){const own=await kept('/');if(own)return own;throw e}
+// The browser's own request says that a person opens a page, and a sign-in gate in front of the server needs to know that.
+// A request that is sent again from here does not say it, so it is only the second choice.
+async function page(request,own){
+ try{const answer=await own??await fetch(request);if(answer.status<500)return answer;return await kept('/')??answer}
+ catch(e){const old=await kept('/');if(old)return old;throw e}
 }
 
 self.addEventListener('install',e=>e.waitUntil(keep()));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
  for(const name of await caches.keys())if(name.startsWith(NAME)&&name!==CACHE)await caches.delete(name);
+ await self.registration.navigationPreload?.enable();
  await self.clients.claim();
 })()));
 self.addEventListener('fetch',e=>{
  const to=new URL(e.request.url);
  if(e.request.method!=='GET'||to.origin!==self.location.origin||/^\/(api|sign-in)\//.test(to.pathname))return;
- if(e.request.mode==='navigate')e.respondWith(page(e.request));
+ if(e.request.mode==='navigate')e.respondWith(page(e.request,e.preloadResponse));
  else if(!to.search&&Object.hasOwn(FILES,to.pathname))e.respondWith(kept(to.pathname).then(own=>own??fetch(e.request)));
 });
