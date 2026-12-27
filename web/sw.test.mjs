@@ -33,7 +33,7 @@ test('the app opens without a connection, and private answers are never kept',as
  assert.equal(await w.ask('/','navigate'),'one');
  assert.equal(await w.ask('/anything','navigate'),'one');
  assert.equal(await w.ask('/assets/one.js'),'code of one');
- for(const path of ['/api/session','/api/github/user','/api/picture','/sign-in/start?to=/','/sign-in/callback?code=x'])assert.equal(await w.ask(path,'navigate'),null,path);
+ for(const path of ['/api/session','/api/github/user','/api/picture','/sign-in/start?to=/','/sign-in/callback?code=x'])assert.equal(await w.ask(path),null,path);
  assert.equal(await w.ask('/','navigate','POST'),null);
  assert.equal(await w.ask('https://other.example.org/assets/one.js'),null);
  assert.deepEqual([...[...store.values()][0].keys()].filter(k=>k.startsWith('/api')||k.startsWith('/sign-in')),[]);
@@ -50,6 +50,7 @@ test('the browser\'s own request for a page is used first, so that a sign-in gat
  assert.equal(await w.ask('/','navigate','GET',Promise.resolve(new Response('own request'))),'own request');assert.equal(asked,0);
  assert.equal(await w.ask('/','navigate','GET',Promise.reject(new TypeError('no connection'))),'one');assert.equal(asked,0);
  assert.equal(await w.ask('/','navigate','GET',Promise.resolve(undefined)),'one');assert.equal(asked,1);
+ asked=0;assert.equal(await w.ask('/sign-in/callback?code=x','navigate','GET',Promise.resolve(new Response('once'))),'once');assert.equal(asked,0,'a sign-in answer is sent once');
 });
 test('a version that did not arrive whole is not kept, and the earlier one stays until the new one is active',async()=>{
  store.clear();const one=await build('one'),two=await build('two');

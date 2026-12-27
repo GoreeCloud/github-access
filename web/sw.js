@@ -33,7 +33,9 @@ self.addEventListener('activate',e=>e.waitUntil((async()=>{
 })()));
 self.addEventListener('fetch',e=>{
  const to=new URL(e.request.url);
- if(e.request.method!=='GET'||to.origin!==self.location.origin||/^\/(api|sign-in)\//.test(to.pathname))return;
+ if(e.request.method!=='GET'||to.origin!==self.location.origin)return;
+ // Every page, sign-in pages too: the browser has already sent its own request, and would send a second one if this stepped
+ // aside. A sign-in answer works only once.
  if(e.request.mode==='navigate')e.respondWith(page(e.request,e.preloadResponse));
  else if(!to.search&&Object.hasOwn(FILES,to.pathname))e.respondWith(kept(to.pathname).then(own=>own??fetch(e.request)));
 });
