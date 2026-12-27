@@ -1,7 +1,7 @@
 # GitHub Access — Implemented features
 
-**Internal document revision:** rev.6  
-**Last edited:** 2026-12-25T14:13:07-06:00
+**Internal document revision:** rev.7  
+**Last edited:** 2026-12-26T18:40:01-06:00
 
 Evidence is the unit tests and builds that [CI](../.github/workflows/ci.yml) runs on every pull request. "Not yet tested" lists what CI does not prove.
 
@@ -33,6 +33,7 @@ Evidence is the unit tests and builds that [CI](../.github/workflows/ci.yml) run
 | First start, a refused token and no connection tested on an emulator, and every control checked for a spoken name and a size of at least 44 dp | Yes, with no real account | No |
 | Pictures of every screen in Light, Dark and large text on each pull request | Yes, with made-up data | No |
 | Opens without a connection, and can be installed from the browser | Yes, as an app | Yes |
+| Sign in with GoreeCloud Identity, then connect GitHub once | Built, not connected yet | Built, not connected yet |
 
 ## Not yet tested
 

@@ -25,10 +25,10 @@ inspect(){ # names and sizes of the controls on the screen that is shown now
   adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 || true
   adb shell cat /sdcard/screen.xml | python3 scripts/check-screen.py "$1" "$density" || problems=1
 }
-screens="opening home loading quiet partial repos repo checks files code activity inbox noaccess offline settings connect connect-error create delete repo-plain pull pull-conflict merge issue comment new-issue run token stage changes waiting"
+screens="opening home loading quiet partial repos repo checks files code activity inbox noaccess offline settings signin signin-address signin-error connect connect-error create delete repo-plain pull pull-conflict merge issue comment new-issue run token stage changes waiting"
 for mode in light dark; do for s in $screens; do shoot "$mode-$s" "$s" "$mode"; if [ "$mode" = light ] && [ "$s" != opening ]; then inspect "$s"; fi; done; done
 adb shell settings put system font_scale 1.8
-for s in home repo settings connect quiet pull merge token stage; do shoot "large-$s" "$s" light; inspect "large-$s"; done
+for s in home repo settings signin connect quiet pull merge token stage; do shoot "large-$s" "$s" light; inspect "large-$s"; done
 # The end of the longest page, so that every row of it has been checked in full.
 shoot large-settings-end settings light
 for _ in 1 2 3 4; do adb shell input swipe 500 1700 500 500 200; done

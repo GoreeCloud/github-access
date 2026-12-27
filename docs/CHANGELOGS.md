@@ -1,12 +1,16 @@
 # GitHub Access — Changelog
 
-**Internal document revision:** rev.9  
-**Last edited:** 2026-12-26T18:19:41-06:00
+**Internal document revision:** rev.10  
+**Last edited:** 2026-12-26T18:40:01-06:00
 
 Developer preview. There is no signed or Stable release.
 
 ## Unreleased
 
+- Android 0.4.0-dev and web 0.4.0: people sign in with GoreeCloud Identity, then connect GitHub once. From the drawings approved on December 24, 2026. See [Signing in](SIGN-IN.md).
+  - Web: the sign-in gate of Identity stands in front, the server has no network port, and only named people get in. Each person has a GitHub connection of their own on every browser.
+  - Android: the phone's own browser signs in. The app closes when Identity ends the sign-in, and each person's token is sealed separately.
+  - A GitHub connection from before moves to the first person who signs in there.
 - Android 0.3.3-dev and web 0.3.3: a failed check shows its steps at once and adds the last lines of the log when they arrive.
 - Web 0.3.3 opens without a connection and can be installed. It keeps only its own files on the device: no answer from GitHub, no picture and no token. A new version is kept only when all of its files arrived. It looks again by itself when the connection is back.
 - The container's base image is fixed to one exact version, and its files are readable for the app's own account whatever the builder's settings are.

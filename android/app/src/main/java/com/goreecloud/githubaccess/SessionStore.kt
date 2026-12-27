@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** No plaintext token on disk. The non-exportable key is local to this Android installation. */
-internal class SessionStore(context:Context, namespace:String="github_session_v1") {
+internal class SessionStore(context:Context, namespace:String="github_session_v1", private val limit:Int=4096) {
  private val prefs=context.applicationContext.getSharedPreferences(namespace,Context.MODE_PRIVATE)
  private val alias="goreecloud.githubaccess.session."+namespace
  private fun key(create:Boolean):SecretKey {
@@ -34,7 +34,7 @@ internal class SessionStore(context:Context, namespace:String="github_session_v1
   return cipher.doFinal(decoder.decode(parts[1])).toString(Charsets.UTF_8)
  }
  fun save(token:String) {
-  require(token.isNotBlank()&&token.length<=4096)
+  require(token.isNotBlank()&&token.length<=limit)
   val cipher=Cipher.getInstance("AES/GCM/NoPadding")
   cipher.init(Cipher.ENCRYPT_MODE,key(true))
   cipher.updateAAD(alias.toByteArray(Charsets.UTF_8))

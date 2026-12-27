@@ -14,6 +14,15 @@ function cookieId(req){
  const id=values.length===1?values[0].slice(cookieName.length+1):'';
  return /^[a-f0-9]{64}$/.test(id)?id:null;
 }
+const account=/^[A-Za-z0-9_-]{16,128}$/;
+/** The people who may use this server, by Identity's fixed ID for each account. Raises on anything unclear. */
+export function peopleOf(list){
+ const people=list.split(',').map(p=>p.trim());
+ if(people.some(p=>!account.test(p))||new Set(people).size!==people.length)throw Error('GCA_PEOPLE holds one or more account IDs, separated by commas');
+ return new Set(people);
+}
+/** Where one account's GitHub connection is kept. It cannot be the name of a browser session. */
+export const placeOf=person=>hash('goreecloud account '+person);
 export class UnreadableSession extends Error{constructor(){super('Saved session cannot be read')}}
 export class SessionStore{
  constructor(dir,key){if(!Buffer.isBuffer(key)||key.length!==32)throw Error('Session key must contain exactly 32 bytes');this.dir=dir;this.key=key;this.queue=Promise.resolve()}
@@ -32,14 +41,19 @@ export class SessionStore{
  serial(operation){
   const result=this.queue.then(operation);this.queue=result.catch(()=>{});return result
  }
- async create(token){return this.serial(async()=>{
+ async create(token,place){return this.serial(async()=>{
   const files=await readdir(this.dir);
   for(const file of files.filter(f=>/^[a-f0-9]{64}\.sealed$/.test(f))){
    const path=join(this.dir,file);const info=await stat(path);
    if(info.mtimeMs/1000+LIFETIME<now())await unlink(path);
   }
   if((await readdir(this.dir)).length>=200)throw Error('Session capacity reached; administrator review needed');
-  const id=randomBytes(32).toString('hex');await this.save(id,{token,expires:now()+LIFETIME});return id
+  const id=place??randomBytes(32).toString('hex');await this.save(id,{token,expires:now()+LIFETIME});return id
+ })}
+ // A connection from before GoreeCloud Identity belongs to the first allowed person who signs in with that browser.
+ async adopt(from,to){return this.serial(async()=>{
+  const record=await this.load(from);if(!record)return null;
+  await this.save(to,record);await unlink(this.file(from)).catch(e=>{if(e.code!=='ENOENT')throw e});return record
  })}
  async renew(id){return this.serial(async()=>{
   const record=await this.load(id);if(!record)return null;
@@ -123,7 +137,7 @@ async function picture(token,fetcher){
  for await(const part of answer.body){size+=part.length;if(size>1024*1024)return {status:404};parts.push(part)}
  return {status:200,type,bytes:Buffer.concat(parts)};
 }
-export function sessionHandler({store,origin,allowedLogin,fetcher=fetch,report=console.error}){
+export function sessionHandler({store,origin,allowedLogin,people,fetcher=fetch,report=console.error}){
  let loginWindow=0,attempts=0,reported=false;
  // A changed key or damaged file must lead back to sign-in, not to an endless error. The file and cookie are kept so
  // that restoring the right key restores the session; signing in again replaces both.
@@ -141,7 +155,19 @@ export function sessionHandler({store,origin,allowedLogin,fetcher=fetch,report=c
   // An image tag cannot send our header. The cookie is SameSite=Strict, and the browser itself says where the request comes from.
   const image=path==='/api/picture'&&req.method==='GET'&&req.headers['sec-fetch-site']==='same-origin'&&req.headers['sec-fetch-dest']==='image';
   if((req.headers['x-gc-client']!=='1'&&!image)||(req.headers.origin&&req.headers.origin!==origin)||(req.method!=='GET'&&req.headers.origin!==origin)){send(res,403,{error:'Request origin denied'});return true}
-  const id=cookieId(req);
+  // With GoreeCloud Identity, the sign-in gate in front of this server names the person. The header counts only then,
+  // and server.mjs then listens on nothing that anybody else can reach.
+  const person=people?req.headers['x-goreecloud-account']:null,browser=cookieId(req);
+  if(people){
+   const allowed=typeof person==='string'&&people.has(person);
+   if(!allowed){
+    if(path==='/api/session'&&req.method==='GET')send(res,200,{identity:true,signedIn:Boolean(person),allowed:false,connected:false});
+    else send(res,person?403:401,{error:person?'This account may not use this server':'Sign in with GoreeCloud Identity',identity:true});
+    return true
+   }
+  }
+  const id=people?placeOf(person):browser,who=people?{identity:true,signedIn:true,allowed:true}:{};
+  const keep=people?()=>({}):value=>({'Set-Cookie':cookie(value,value?LIFETIME:0)});
   try{
    if(path==='/api/session'){
     if(req.method==='POST'){
@@ -151,15 +177,17 @@ export function sessionHandler({store,origin,allowedLogin,fetcher=fetch,report=c
      const check=await provider('/user','GET',token,undefined,fetcher);
      if(check.status!==200||!check.data?.login){send(res,check.status===401?401:502,{error:'GitHub did not validate sign-in'});return true}
      if(allowedLogin&&check.data.login.toLowerCase()!==allowedLogin.toLowerCase()){send(res,403,{error:"Account not authorized for this instance"});return true}
-     const newId=await store.create(token);await store.remove(id);
-     send(res,200,{connected:true},{'Set-Cookie':cookie(newId,LIFETIME)});return true
+     const newId=await store.create(token,people?id:undefined);if(!people)await store.remove(id);
+     send(res,200,{...who,connected:true},keep(newId));return true
     }
-    if(req.method==='DELETE'){await store.remove(id);send(res,204,null,{'Set-Cookie':cookie('',0)});return true}
+    if(req.method==='DELETE'){await store.remove(id);send(res,204,null,keep(''));return true}
     if(req.method==='GET'){
-     const {record,unreadable}=await readable(store.renew(id));
-     if(!record){send(res,200,{connected:false},unreadable?{}:{'Set-Cookie':cookie('',0)});return true}
+     let {record,unreadable}=await readable(store.renew(id));
+     let moved={};
+     if(people&&browser){if(!record&&!unreadable)record=(await readable(store.adopt(browser,id))).record;moved={'Set-Cookie':cookie('',0)}}
+     if(!record){send(res,200,{...who,connected:false},unreadable?{}:people?moved:keep(''));return true}
      // Renew the cookie and encrypted session only when the app is reopened.
-     send(res,200,{connected:true},{'Set-Cookie':cookie(id,LIFETIME)});return true
+     send(res,200,{...who,connected:true},people?moved:keep(id));return true
     }
     send(res,405,{error:'Method denied'});return true
    }
@@ -186,7 +214,7 @@ export function sessionHandler({store,origin,allowedLogin,fetcher=fetch,report=c
     catch(e){
      if(!(e instanceof Refused))throw e;
      if(e.status===401)await store.remove(id);
-     send(res,e.status,{error:e.message},e.status===401?{'Set-Cookie':cookie('',0)}:{});
+     send(res,e.status,{error:e.message},e.status===401?keep(''):{});
     }
     return true
    }
@@ -204,7 +232,7 @@ export function sessionHandler({store,origin,allowedLogin,fetcher=fetch,report=c
     if(req.method==='PATCH')data={archived:true}
    }
    const result=await provider(target,req.method,record.token,data,fetcher);
-   if(result.status===401){await store.remove(id);send(res,401,{error:'GitHub sign-in expired or revoked'},{'Set-Cookie':cookie('',0)});return true}
+   if(result.status===401){await store.remove(id);send(res,401,{error:'GitHub sign-in expired or revoked'},keep(''));return true}
    send(res,result.status,result.status>=400?{error:result.message??''}:result.data);return true
   }catch{send(res,502,{error:'Session or GitHub request failed; verify state before retrying'});return true}
  }

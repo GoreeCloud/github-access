@@ -29,6 +29,8 @@ internal data class SettingsView(
     val changesAllowed: Boolean,
     val busy: Boolean,
     val version: String,
+    /** The name of the GoreeCloud account, only for showing it. */
+    val account: String? = null,
 )
 
 internal interface SettingsActions {
@@ -40,6 +42,7 @@ internal interface SettingsActions {
     fun report()
     fun token()
     fun disconnect()
+    fun signOut()
 }
 
 @Composable
@@ -56,6 +59,7 @@ internal fun SettingsScreen(view: SettingsView, act: SettingsActions, bottom: Pa
                     Text(if (view.ownPhoto) "Your own picture, kept on this phone" else "Picture from GitHub", color = b.muted, style = MaterialTheme.typography.bodyMedium)
                 }
             }
+            Note(if (view.account == null) "Signed in with Identity" else "Signed in with Identity as " + view.account)
             if (view.photoError.isNotBlank()) Note(view.photoError)
             SettingLink(R.drawable.gc_edit, "Change picture", null, !view.photoBusy && view.login.isNotBlank(), act::choosePhoto)
             SettingLink(R.drawable.gc_sync, if (view.ownPhoto) "Use the GitHub picture" else "Refresh the GitHub picture", null, !view.photoBusy && view.login.isNotBlank(), act::useGitHubPhoto)
@@ -84,7 +88,8 @@ internal fun SettingsScreen(view: SettingsView, act: SettingsActions, bottom: Pa
             Heading("Support")
             SettingLink(R.drawable.gc_external, "Report a problem", "Opens a public page on GitHub in your browser. Leave out private details.", open = act::report)
             Note("GitHub Access " + view.version.ifBlank { "(version unknown)" })
-            if (view.login.isNotBlank()) QuietButton("Disconnect GitHub", Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), !view.busy, MaterialTheme.colorScheme.error, act::disconnect)
+            if (view.login.isNotBlank()) QuietButton("Disconnect GitHub", Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp), !view.busy, MaterialTheme.colorScheme.error, act::disconnect)
+            QuietButton("Sign out", Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 16.dp), !view.busy, onClick = act::signOut)
         }
     }
 }
