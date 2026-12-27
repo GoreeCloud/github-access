@@ -44,11 +44,16 @@ function Files({request,at,back,profile,again,onLost}){
 }
 
 export function ItemPage({request,readLog,at,again,needs,canChange,busy,message,back,go,ask,profile,onLost}){
- const read=()=>at.kind==='pull'?pullPage(request,at.repo,at.number):at.kind==='issue'?issuePage(request,at.repo,at.number):runPage(request,at.repo,at.number,readLog);
+ const read=()=>at.kind==='pull'?pullPage(request,at.repo,at.number):at.kind==='issue'?issuePage(request,at.repo,at.number):runPage(request,at.repo,at.number);
  if(at.kind==='changes')return <Files request={request} at={at} back={()=>go({...at,kind:'pull'})} profile={profile} again={again} onLost={onLost}/>;
- return <Loaded key={at.repo+at.kind+at.number} {...{read,at,again,needs,canChange,busy,message,back,go,ask,profile,onLost}}/>;
+ return <Loaded key={at.repo+at.kind+at.number} {...{read,readLog,at,again,needs,canChange,busy,message,back,go,ask,profile,onLost}}/>;
 }
-function Loaded({read,at,again,needs,canChange,busy,message,back,go,ask,profile,onLost}){
+function LastLines({read,name,again,onLost}){
+ const {value,error}=useRead(read,name,again,onLost);
+ if(value?.length)return <><h3>Last lines</h3><pre className="code log" tabIndex={0} aria-label="The end of the log">{value.map((l,i)=><span key={i}>{l}</span>)}</pre></>;
+ return <p className="soft" role="status">{value||error?'GitHub did not share the log.':'Reading the last lines…'}</p>;
+}
+function Loaded({read,readLog,at,again,needs,canChange,busy,message,back,go,ask,profile,onLost}){
  const {value:page,error}=useRead(read,at.repo+'/'+at.kind+'/'+at.number,again,onLost);
  const name=shortName(at.repo),common={back,profile,message,deep:at.place!=='home'};
  if(!page)return <Panel {...common} title={at.kind==='pull'?'Pull request #'+at.number:at.kind==='issue'?'Issue #'+at.number:'Check'} over={name} foot={error&&<Outside href={`https://github.com/${at.repo}/${at.kind==='pull'?'pull':at.kind==='issue'?'issues':'actions/runs'}/${at.number}`}>Open on GitHub</Outside>}>{error?<p className="error" role="alert">{error}</p>:<p className="soft" role="status">Reading from GitHub…</p>}</Panel>;
@@ -70,7 +75,7 @@ function Loaded({read,at,again,needs,canChange,busy,message,back,go,ask,profile,
  return <Panel {...common} over={[name,page.branch,ago(page.at)].filter(Boolean).join(' · ')} title={page.title}
   foot={<>{canChange&&page.mark==='failed'&&<button type="button" className="main" disabled={busy} onClick={()=>ask({sheet:'again',page})}>Run again</button>}<Outside href={page.url}>Open on GitHub</Outside></>}>
   <h3>{page.mark==='failed'?'Steps':'Jobs'}</h3><Steps steps={page.steps} none="GitHub lists no steps."/>
-  {page.log.length>0?<><h3>Last lines</h3><pre className="code log" tabIndex={0} aria-label="The end of the log">{page.log.map((l,i)=><span key={i}>{l}</span>)}</pre></>:page.mark==='failed'&&<p className="soft">GitHub did not share the log.</p>}
+  {page.job?<LastLines read={()=>readLog(page.repo,page.job)} name={page.repo+'/log/'+page.job} again={again} onLost={onLost}/>:page.mark==='failed'&&<p className="soft">GitHub did not share the log.</p>}
  </Panel>;
 }
 

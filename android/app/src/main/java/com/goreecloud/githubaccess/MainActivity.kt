@@ -345,13 +345,27 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
                 when (open) {
                     is Item.Pull -> api.pullPage(open.repo, open.number)
                     is Item.Issue -> api.issuePage(open.repo, open.number)
-                    is Item.Run -> api.runPage(open.repo, open.run) { api.log(open.repo, it) }
+                    is Item.Run -> api.runPage(open.repo, open.run)
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             itemError = when { e is GitHubHttpException && e.status == 401 -> { refresh++; "GitHub ended this sign-in." }; e is GitHubHttpException -> "GitHub did not share this. It may be gone, or your token may not allow it."; e is IOException -> "No connection. Try again when you are back online."; else -> "GitHub did not answer as expected." }
+        }
+    }
+    // The end of the log comes from another place and can be long, so the steps do not wait for it.
+    val failedJob = (itemPage as? RunPage)?.job
+    var lastLines by remember(item, failedJob) { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(item, token, failedJob, itemRefresh) {
+        val open = item as? Item.Run ?: return@LaunchedEffect
+        if (failedJob == null || token.isBlank()) return@LaunchedEffect
+        try {
+            lastLines = withContext(Dispatchers.IO) { GitHubApi(token).log(open.repo, failedJob) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (lastLines == null) lastLines = emptyList()
         }
     }
     LaunchedEffect(item, token, changesOpen, changesRefresh) {
@@ -505,7 +519,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
                 changesOpen && page is PullPage -> ChangesScreen(shortName(open.repo) + " #" + page.number, changes, changesError, changes == null && changesError.isEmpty(), { changesOpen = false }) { changesRefresh++ }
                 page is PullPage -> PullScreen(page, needs?.checks?.get(pullKey(page.repo, page.number)), if (sheet == null) doing else Doing(doing.busy), canChange, back, { changesOpen = true }, { doing = Doing(); sheet = "merge" }, { doing = Doing(); sheet = "comment" }, { doing = Doing(); sheet = if (it) "open" else "close" }) { openWeb(page.url) }
                 page is IssuePage -> IssueScreen(page, if (sheet == null) doing else Doing(doing.busy), canChange, back, { doing = Doing(); sheet = "comment" }, { doing = Doing(); sheet = if (it) "open" else "close" }) { openWeb(page.url) }
-                page is RunPage -> RunScreen(page, if (sheet == null) doing else Doing(doing.busy), canChange, back, { doing = Doing(); sheet = "again" }) { openWeb(page.url) }
+                page is RunPage -> RunScreen(page, lastLines, if (sheet == null) doing else Doing(doing.busy), canChange, back, { doing = Doing(); sheet = "again" }) { openWeb(page.url) }
                 else -> {
                     val (title, address) = when (open) { is Item.Pull -> "Pull request #${open.number}" to "pull/${open.number}"; is Item.Issue -> "Issue #${open.number}" to "issues/${open.number}"; is Item.Run -> "Check" to "actions/runs/${open.run}" }
                     WaitScreen(title, shortName(open.repo), itemError, back, { itemRefresh++ }) { openWeb("https://github.com/${open.repo}/$address") }

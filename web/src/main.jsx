@@ -75,6 +75,8 @@ function App(){
   })();
   return()=>{active=false};
  },[token,refresh]);
+ // The connection came back: look again without being asked.
+ useEffect(()=>{if(mode!=='offline')return;addEventListener('online',check);return()=>removeEventListener('online',check)},[mode]);
  // Home answers "what needs me now", so an old answer is read again when the person comes back.
  useEffect(()=>{const back=()=>{if(document.visibilityState==='visible'&&token&&Date.now()-readAt.current>=STALE)again()};document.addEventListener('visibilitychange',back);return()=>document.removeEventListener('visibilitychange',back)},[token]);
  // Activity and inbox are read when they are opened, so that Home stays quick.
@@ -189,5 +191,7 @@ function App(){
   {asked&&<Sheets key={asked.sheet} asked={asked} repo={shownRepo} busy={busy} error={sheetError} close={closeSheet} act={act} create={create}/>}
  </div>;
 }
+// Keeps the app's own files, so that it opens without a connection. See sw.js.
+if('serviceWorker' in navigator&&import.meta.env.PROD)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(()=>{}));
 applyTheme(loadTheme());
 createRoot(document.getElementById('root')).render(<App/>);

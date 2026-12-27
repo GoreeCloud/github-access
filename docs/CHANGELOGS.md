@@ -1,12 +1,15 @@
 # GitHub Access — Changelog
 
-**Internal document revision:** rev.8  
-**Last edited:** 2026-12-26T16:53:33-06:00
+**Internal document revision:** rev.9  
+**Last edited:** 2026-12-26T18:19:41-06:00
 
 Developer preview. There is no signed or Stable release.
 
 ## Unreleased
 
+- Android 0.3.3-dev and web 0.3.3: a failed check shows its steps at once and adds the last lines of the log when they arrive.
+- Web 0.3.3 opens without a connection and can be installed. It keeps only its own files on the device: no answer from GitHub, no picture and no token. A new version is kept only when all of its files arrived. It looks again by itself when the connection is back.
+- The container's base image is fixed to one exact version, and its files are readable for the app's own account whatever the builder's settings are.
 - Android 0.3.2-dev and web 0.3.2: the profile picture at the top is slightly smaller, so it looks as big as the button beside it.
 - Android 0.3.1-dev and web 0.3.1, after trying the new actions with a real account:
   - Failed checks and steps come first, and step names no longer show long version codes.

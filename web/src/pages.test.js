@@ -19,8 +19,8 @@ test('refused parts stay apart from empty ones, and every read is on the server 
  const i=table({'/repos/a/b/issues/6':{title:'Back',state:'open',labels:[{name:'bug'}],user:{login:'me'},body:null},'/repos/a/b/issues/6/comments?per_page=100':[{user:{login:'you'},body:'Yes'}]});
  assert.deepEqual((await issuePage(i.request,'a/b',6)).said.map(s=>[s.who,s.text]),[['me opened this','No description.'],['you','Yes']]);
  const r=table({'/repos/a/b/actions/runs/9':{name:'CI',conclusion:'failure',head_branch:'main'},'/repos/a/b/actions/runs/9/jobs?per_page=50':{jobs:[{id:1,name:'Web',conclusion:'success'},{id:2,name:'Android',conclusion:'failure',steps:[{name:'Set up',conclusion:'success'},{name:'Cache',conclusion:'skipped'},{name:'Package',conclusion:'failure'}]}]}});
- const logs=[],run=await runPage(r.request,'a/b',9,async(...a)=>{logs.push(a);return ['BUILD FAILED']});
- assert.deepEqual([run.title,run.steps.map(s=>s.name),run.log,logs],['CI failed',['Package','Set up'],['BUILD FAILED'],[['a/b',2]]]);
+ const run=await runPage(r.request,'a/b',9);
+ assert.deepEqual([run.title,run.steps.map(s=>s.name),run.job],['CI failed',['Package','Set up'],2]);
  const d=table({'/repos/a/b/issues?state=open&sort=updated&direction=desc&per_page=50':[{number:1},{number:2,pull_request:{}}],'/repos/a/b/releases?per_page=20':[]});
  const details=await repoDetails(d.request,'a/b');
  assert.deepEqual([details.pulls,details.issues.map(x=>x.number),details.releases],[null,[1],[]]);
