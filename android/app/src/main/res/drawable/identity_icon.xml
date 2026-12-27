@@ -1,0 +1,6 @@
+<!-- The approved icon of GoreeCloud Identity, from brand-assets. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="30dp" android:height="30dp" android:viewportWidth="128" android:viewportHeight="128">
+ <path android:fillColor="#0C1222" android:pathData="M34,4H94A30,30 0,0 1,124 34V94A30,30 0,0 1,94 124H34A30,30 0,0 1,4 94V34A30,30 0,0 1,34 4Z"/>
+ <path android:strokeColor="#5EF2C0" android:strokeWidth="9" android:strokeLineCap="round" android:pathData="M24.5,63V60A39.5,39.5 0,0 1,103.5 60V63M40,63V60A24,24 0,0 1,88 60V63M64,60V63"/>
+ <path android:strokeColor="#4A7480" android:strokeWidth="9" android:strokeLineCap="round" android:pathData="M24.5,79V84M40,79V104M64,79V106M88,79V98M103.5,79V92"/>
+</vector>

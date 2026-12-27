@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The real debug app on an empty emulator: first start, a wrong token, and no connection. Uses no real account.
+# The real debug app on an empty emulator: first start, an address without Identity, a wrong token, and no connection. Uses no real account.
 # The token page blocks screenshots, so this reads the screen's words instead.
 set -euo pipefail
 app=com.goreecloud.githubaccess
@@ -21,18 +21,37 @@ tap(){
   adb shell input tap $(((x1 + x2) / 2)) $(((y1 + y2) / 2))
 }
 press(){ # the keyboard can cover the button, so scroll to it like a person would
+  local button="text=\"${1:-Connect GitHub}\""
   for _ in 1 2 3 4; do
-    if grep -qF 'text="Connect GitHub"' <<<"$(words)"; then tap 'text="Connect GitHub"'; return; fi
+    if grep -qF "$button" <<<"$(words)"; then tap "$button"; return; fi
     adb shell input swipe 500 900 500 500 200; sleep 1
   done
-  echo "FAIL the Connect button cannot be reached"; words | grep -oE 'text="[^"]+"'; exit 1
+  echo "FAIL cannot be reached: $button"; words | grep -oE 'text="[^"]+"'; exit 1
 }
 connect(){ tap 'class="android.widget.EditText"'; sleep 1; adb shell input text "$1"; sleep 2; press; }
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell settings put secure show_ime_with_hard_keyboard 0
 adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb shell am start -W -n "$app/.MainActivity" >/dev/null
+expect 'text="Your code is waiting"'
+if grep -qF 'Connect your GitHub' <<<"$(words)"; then echo "FAIL GitHub opens without a person"; exit 1; fi
+tap 'class="android.widget.EditText"'; sleep 1; adb shell input text github.com; sleep 2; press 'Continue with Identity'
+for _ in $(seq 20); do # as below: a fresh emulator can need a while for its network
+  seen=$(words)
+  if grep -qF 'There is no GoreeCloud Identity at this address.' <<<"$seen"; then break; fi
+  if grep -qF 'No connection' <<<"$seen"; then sleep 4; press 'Continue with Identity'; fi
+  sleep 2
+done
+expect 'There is no GoreeCloud Identity at this address.'
+adb shell am start -n "$app/.SignInReturnActivity" -d "$app:/signed-in?code=x\&state=y" >/dev/null; sleep 3
+expect 'text="Your code is waiting"'
+echo "PASS an answer that nobody asked for signs nobody in"
+adb shell am force-stop "$app"
+adb shell am instrument -w -e person made-up "$app.test/$app.SessionStoreInstrumentation" | grep 'PASS a made-up person is in place'
+adb shell am start -W -n "$app/.MainActivity" >/dev/null
+expect 'text="Signed in with Identity"'
 expect 'text="Connect your GitHub"'
 connect not-a-real-token
 # A fresh emulator can need a while for its network. The typed token stays in the field, so only the button is needed again.

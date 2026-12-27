@@ -70,14 +70,18 @@ private val nothing = object : SettingsActions {
     override fun report() = Unit
     override fun token() = Unit
     override fun disconnect() = Unit
+    override fun signOut() {}
 }
 
 @Composable
 private fun Sample(screen: String, mode: String) {
     when (screen) {
         "opening" -> OpeningScreen()
-        "connect" -> ConnectScreen("", null, false, {}, {}, {})
-        "connect-error" -> ConnectScreen("sample", "GitHub ended this sign-in. Connect again.", false, {}, {}, {})
+        "signin" -> SignInScreen(null, null, false, {}, {})
+        "signin-address" -> SignInScreen("", null, false, {}, {})
+        "signin-error" -> SignInScreen(null, "No connection. Try again when you are back online.", false, {}, {})
+        "connect" -> ConnectScreen("", null, false, {}, {}, {}, {})
+        "connect-error" -> ConnectScreen("sample", "GitHub ended this sign-in. Connect again.", false, {}, {}, {}, {})
         "repo", "checks" -> RepoScreen(sampleRepos[0], sampleDetails, false, mapOf("a/github-access#16" to true, "a/github-access#15" to true, "a/github-access#14" to true, "a/github-access#12" to false), if (screen == "repo") "Pull requests" else "Checks", true, true, null, {}, {}, {}, {}, {}, {}, {}, {})
         "repo-plain" -> RepoScreen(JSONObject().put("name", "old-site").put("full_name", "a/old-site").put("default_branch", "main"), RepoInspection(null, null, null, emptyList()), false, emptyMap(), "Pull requests", false, false, null, {}, {}, {}, {}, {}, {}, {}, {})
         "pull" -> PullScreen(samplePull, null, Doing(), true, {}, {}, {}, {}, {}, {})
@@ -106,7 +110,7 @@ private fun Sample(screen: String, mode: String) {
         "inbox" -> Tabs("Inbox") { InboxScreen(sampleMail, "Ready", false, false, it, {}, {}, {}) }
         "noaccess" -> Tabs("Inbox") { InboxScreen(null, "Permission unavailable", false, false, it, {}, {}, {}) }
         "offline" -> Tabs("Home") { StateScreen(Badge.CROSS, "No connection", "Your sign-in is safe on this phone. Try again when you are back online.", "Try again", {}, bottom = it) }
-        "settings" -> Tabs("Settings") { SettingsScreen(SettingsView("GoreeCloud", null, false, false, "", mode, false, true, false, "preview"), nothing, it) }
+        "settings" -> Tabs("Settings") { SettingsScreen(SettingsView("GoreeCloud", null, false, false, "", mode, false, true, false, "preview", "alex"), nothing, it) }
         "loading" -> Tabs("Home") { HomeScreen(null, 12 to 30, null, it, {}, {}, {}, {}, {}) }
         "quiet" -> Tabs("Home") { HomeScreen(NeedsYou(emptyList(), listOf("a/mesh"), 30, 30, true, false), 30 to 30, null, it, {}, {}, {}, {}, {}) }
         "partial" -> Tabs("Home") { HomeScreen(sampleNeeds.copy(checkedRepos = 27, eligibleRepos = 46, items = sampleNeeds.items.take(2), unlistedPulls = 151, morePulls = true, drafts = 1330), 30 to 30, "No connection. This may be out of date.", it, {}, {}, {}, {}, {}) }

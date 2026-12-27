@@ -1,5 +1,7 @@
 package com.goreecloud.githubaccess
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -363,29 +365,65 @@ internal fun SettingLink(icon: Int, title: String, text: String?, enabled: Boole
     }
 }
 
+/** The pass, the product's name and what this step asks. */
 @Composable
-internal fun ConnectScreen(draft: String, message: String?, busy: Boolean, onDraft: (String) -> Unit, onConnect: () -> Unit, onCreateToken: () -> Unit) {
+private fun EntryScreen(height: Int, drop: Int, content: @Composable ColumnScope.() -> Unit) {
     val b = LocalBlue.current
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().background(b.ground).clockBand(Navy) { scroll.value > 0 }.imePadding().verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.fillMaxWidth().background(Navy), Alignment.Center) { PassArt(330, 86, Navy, Badge.CHECK) }
+        Box(Modifier.fillMaxWidth().background(Navy), Alignment.Center) { PassArt(height, drop, Navy, Badge.CHECK) }
         Column(Modifier.widthIn(max = 460.dp).fillMaxWidth().navigationBarsPadding().padding(horizontal = 24.dp, vertical = 26.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppMark(34.dp)
                 Text("GitHub Access", color = b.text, style = MaterialTheme.typography.titleSmall)
             }
-            Text("Connect your GitHub", Modifier.padding(top = 14.dp).semantics { heading() }, color = b.text, style = MaterialTheme.typography.headlineLarge)
-            Text("You do this once. Your token stays encrypted on this phone.", Modifier.padding(top = 6.dp, bottom = 18.dp), color = b.muted, style = MaterialTheme.typography.bodyLarge)
-            if (message != null) Text(message, Modifier.padding(bottom = 14.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-            Text("GitHub access token", Modifier.padding(bottom = 8.dp), color = b.text, style = MaterialTheme.typography.titleSmall)
-            OutlinedTextField(
-                draft, onDraft, Modifier.fillMaxWidth().semantics { contentDescription = "GitHub access token" }, enabled = !busy, singleLine = true, shape = RoundedCornerShape(16.dp), placeholder = { Text("Paste your token") },
-                visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { if (draft.isNotBlank()) onConnect() }),
-            )
-            MainButton(if (busy) "Connecting…" else "Connect GitHub", Modifier.fillMaxWidth().padding(top = 18.dp), enabled = draft.isNotBlank() && !busy, onClick = onConnect)
-            TextButton(onCreateToken, Modifier.padding(top = 8.dp).heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text("Create a token on GitHub", style = MaterialTheme.typography.labelMedium) }
+            content()
         }
+    }
+}
+
+/** The first step. [address] is null in an app that already knows its GoreeCloud Identity. */
+@Composable
+internal fun SignInScreen(address: String?, message: String?, busy: Boolean, onAddress: (String) -> Unit, onSignIn: () -> Unit) = EntryScreen(if (address == null) 420 else 330, if (address == null) 150 else 86) {
+    val b = LocalBlue.current
+    Text("Your code is waiting", Modifier.padding(top = 14.dp).semantics { heading() }, color = b.text, style = MaterialTheme.typography.headlineLarge)
+    Text("Sign in with your GoreeCloud account to see what needs you.", Modifier.padding(top = 6.dp, bottom = 22.dp), color = b.muted, style = MaterialTheme.typography.bodyLarge)
+    if (message != null) Text(message, Modifier.padding(bottom = 14.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    if (address != null) {
+        Text("Address of your Identity", Modifier.padding(bottom = 8.dp), color = b.text, style = MaterialTheme.typography.titleSmall)
+        OutlinedTextField(
+            address, onAddress, Modifier.fillMaxWidth().padding(bottom = 18.dp).semantics { contentDescription = "Address of your Identity" }, enabled = !busy, singleLine = true, shape = RoundedCornerShape(16.dp), placeholder = { Text("identity.example.org") },
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { if (address.isNotBlank()) onSignIn() }),
+        )
+    }
+    Button(onSignIn, Modifier.fillMaxWidth().heightIn(min = 54.dp), enabled = !busy && address?.isBlank() != true, shape = Pill, contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)) {
+        Image(painterResource(R.drawable.identity_icon), null, Modifier.size(30.dp))
+        Spacer(Modifier.width(12.dp))
+        Text(if (busy) "One moment…" else "Continue with Identity", style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** The second step, once. */
+@Composable
+internal fun ConnectScreen(draft: String, message: String?, busy: Boolean, onDraft: (String) -> Unit, onConnect: () -> Unit, onCreateToken: () -> Unit, onSignOut: () -> Unit) = EntryScreen(330, 86) {
+    val b = LocalBlue.current
+    Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(9.dp), Alignment.CenterVertically) {
+        MarkGlyph(Mark.PASSED, b.ground, 22.dp)
+        Text("Signed in with Identity", color = if (b.dark) Color(0xFF8FE3C4) else Color(0xFF1B6E50), style = MaterialTheme.typography.titleSmall)
+    }
+    Text("Connect your GitHub", Modifier.padding(top = 14.dp).semantics { heading() }, color = b.text, style = MaterialTheme.typography.headlineLarge)
+    Text("You do this once. Your token stays encrypted on this phone.", Modifier.padding(top = 6.dp, bottom = 18.dp), color = b.muted, style = MaterialTheme.typography.bodyLarge)
+    if (message != null) Text(message, Modifier.padding(bottom = 14.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    Text("GitHub access token", Modifier.padding(bottom = 8.dp), color = b.text, style = MaterialTheme.typography.titleSmall)
+    OutlinedTextField(
+        draft, onDraft, Modifier.fillMaxWidth().semantics { contentDescription = "GitHub access token" }, enabled = !busy, singleLine = true, shape = RoundedCornerShape(16.dp), placeholder = { Text("Paste your token") },
+        visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { if (draft.isNotBlank()) onConnect() }),
+    )
+    MainButton(if (busy) "Connecting…" else "Connect GitHub", Modifier.fillMaxWidth().padding(top = 18.dp), enabled = draft.isNotBlank() && !busy, onClick = onConnect)
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween) {
+        TextButton(onCreateToken, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text("Create a token on GitHub", style = MaterialTheme.typography.labelMedium) }
+        TextButton(onSignOut, Modifier.heightIn(min = 48.dp), !busy, contentPadding = PaddingValues(0.dp)) { Text("Sign out", style = MaterialTheme.typography.labelMedium) }
     }
 }
 

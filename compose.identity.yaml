@@ -1,0 +1,17 @@
+# GitHub Access behind the sign-in gate of GoreeCloud Identity. Use it with compose.yaml and in place of compose.sessions.yaml.
+# The app has no port here: only the web server that also asks the gate can reach its socket. See docs/SIGN-IN.md.
+services:
+  web:
+    user: "${GCA_USER:?User and group that own the folders, such as 1001:1001}"
+    ports: !reset []
+    environment:
+      GCA_ORIGIN: ${GCA_ORIGIN:?Exact HTTPS origin required}
+      GCA_PEOPLE: ${GCA_PEOPLE:?Identity account IDs required, separated by commas}
+      GCA_SESSION_KEY: ${GCA_SESSION_KEY:?Random base64 32-byte key required}
+      GCA_SESSION_DIR: /sessions
+      GCA_SOCKET: /run/app/github-access.sock
+    volumes:
+      - ${GCA_SESSIONS:-./session-data}:/sessions
+      - ${GCA_SOCKET_DIR:?Private folder for the socket required}:/run/app
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('node:http').get({socketPath:'/run/app/github-access.sock',path:'/'},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]

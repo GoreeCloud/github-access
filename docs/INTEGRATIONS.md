@@ -1,7 +1,7 @@
 # GitHub Access — Integrations
 
-**Internal document revision:** rev.4  
-**Last edited:** 2026-12-25T14:13:07-06:00
+**Internal document revision:** rev.5  
+**Last edited:** 2026-12-26T18:40:01-06:00
 
 | Integration | State | Boundary |
 | --- | --- | --- |
@@ -10,7 +10,7 @@
 | GitHub avatars | In use | Only GitHub's avatar host and the signed-in account. No token is sent. |
 | GoreeCloud UI | Partial. Line icons are copied from gc-ui `605bfb2` | Both apps use this product's own approved blue palette |
 | GoreeCloud Mesh | Not integrated | Would need read-only status first |
-| GoreeCloud Identity | Next, required for every sign-in | Today web access is limited to one configured GitHub login |
+| GoreeCloud Identity | Built, not connected yet | Web uses the sign-in gate, Android the phone's browser. See [Signing in](SIGN-IN.md) |
 | Open Sync | Not integrated | Preferences stay on each device |
 | Wardveil | Not integrated | No qualified security check of a release yet |
 | GoreeShield | Not integrated | No analytics. Tokens are never logged |

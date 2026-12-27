@@ -1,5 +1,7 @@
 package com.goreecloud.githubaccess
 
+import java.net.URI
+import androidx.browser.customtabs.CustomTabsIntent
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
@@ -44,6 +46,18 @@ class MainActivity : ComponentActivity() {
     private var returns by mutableIntStateOf(0)
     private var leftAt = 0L
 
+    /** What the browser brought back. Only the sign-in that this app began can use it, and only once. */
+    private var answer by mutableStateOf<Uri?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.action == SIGNED_IN) answer = intent.data
+    }
+
+    companion object {
+        const val SIGNED_IN = "com.goreecloud.githubaccess.SIGNED_IN"
+    }
+
     override fun onStart() {
         super.onStart()
         if (isStale(leftAt, SystemClock.elapsedRealtime())) returns++
@@ -57,6 +71,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setCaptureProtection(window, true)
+        if (savedInstanceState == null && intent.action == SIGNED_IN) answer = intent.data
         val look = getSharedPreferences("appearance", MODE_PRIVATE)
         val privacy = getSharedPreferences("privacy", MODE_PRIVATE)
         setContent {
@@ -75,6 +90,8 @@ class MainActivity : ComponentActivity() {
                     protect = { setCaptureProtection(window, it) },
                     paleTop = { paleTop = it },
                     returns = returns,
+                    answer = answer,
+                    answered = { answer = null },
                 )
             }
         }
@@ -92,11 +109,20 @@ internal fun ComponentActivity.styleBars(dark: Boolean, paleTop: Boolean) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit, blockAll: Boolean, saveBlockAll: (Boolean) -> Unit, protect: (Boolean) -> Unit, paleTop: (Boolean) -> Unit, returns: Int) {
+private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit, blockAll: Boolean, saveBlockAll: (Boolean) -> Unit, protect: (Boolean) -> Unit, paleTop: (Boolean) -> Unit, returns: Int, answer: Uri?, answered: () -> Unit) {
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val store = remember { SessionStore(context) }
+    val people = remember { IdentityStore(context) }
+    val identity = remember { IdentityClient(URI(context.packageName + ":/signed-in"), System::currentTimeMillis) }
+    val access = remember { Access(people, identity::renew, System::currentTimeMillis) }
+    /** The person who is signed in with GoreeCloud Identity. Without one, nothing else opens. */
+    var grant by remember { mutableStateOf<Grant?>(null) }
+    var grantRead by remember { mutableStateOf(false) }
+    var signingIn by remember { mutableStateOf(false) }
+    var signInError by remember { mutableStateOf<String?>(null) }
+    var address by remember { mutableStateOf("") }
+    val store = remember(grant?.place) { grant?.let { tokenStore(context, it) } }
     val photoStore = remember { ProfilePhotoStore(context) }
     val version = remember(context) { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
 
@@ -185,8 +211,52 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
     }
 
     LaunchedEffect(Unit) {
+        address = withContext(Dispatchers.IO) { people.host }
+        grant = withContext(Dispatchers.IO) { people.grant }
+        grantRead = true
+    }
+
+    LaunchedEffect(answer, grantRead) {
+        val back = answer ?: return@LaunchedEffect
+        if (!grantRead) return@LaunchedEffect
+        answered()
+        scope.launch {
+            signingIn = true; signInError = null
+            try {
+                val next = withContext(Dispatchers.IO) {
+                    // Forgotten before it is used, so that the same answer cannot be used again.
+                    val pending = people.pending ?: return@withContext null
+                    people.pending = null
+                    identity.finish(pending, URI(back.toString())).also { people.grant = it; people.leftHere = false }
+                }
+                if (next != null) {
+                    if (grant?.place != next.place) { forget(""); restored = false }
+                    grant = next
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                signInError = signInWords(e)
+            } catch (e: Exception) {
+                signInError = "Signing in did not work. Please try again."
+            } finally {
+                signingIn = false
+            }
+        }
+    }
+
+    // GoreeCloud Identity may have ended the sign-in. Being without a connection does not.
+    LaunchedEffect(grant?.place, refresh, returns) {
+        if (grant == null) return@LaunchedEffect
+        val still = withContext(Dispatchers.IO) { try { access.token() != null } catch (_: IOException) { true } }
+        if (!still) { forget(""); grant = null; signInError = "Your sign-in ended. Please sign in again." }
+    }
+
+    LaunchedEffect(grantRead, store) {
+        if (!grantRead) return@LaunchedEffect
+        if (store == null) { restored = true; return@LaunchedEffect }
         try {
-            token = withContext(Dispatchers.IO) { store.load() }
+            token = withContext(Dispatchers.IO) { loadToken(store, SessionStore(context)) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -205,7 +275,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
             typed = false
             tokenEnds = tokenEnd(api.ends)
             try {
-                withContext(Dispatchers.IO) { store.save(token) }
+                withContext(Dispatchers.IO) { store!!.save(token) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -228,7 +298,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
                     if (e is IOException) draft = entered
                 }
                 e is GitHubHttpException && e.status == 401 -> try {
-                    withContext(Dispatchers.IO) { store.clear() }
+                    withContext(Dispatchers.IO) { store!!.clear() }
                     forget("GitHub ended this sign-in. Connect again.")
                 } catch (c: CancellationException) {
                     throw c
@@ -429,6 +499,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
 
     fun openItem(next: Item?) { focus.clearFocus(); doing = Doing(); sheet = null; item = next }
 
+    var leave: () -> Unit = {}
     val actions = object : SettingsActions {
         override fun token() { tokenOpen = true; if (may.isEmpty()) checkToken() }
         override fun choosePhoto() { pickerAccount = accountId; picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
@@ -453,12 +524,13 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
         override fun blockScreenshots(on: Boolean) { if (on) protect(true); screenshotsBlocked = on; saveBlockAll(on) }
         override fun allowChanges(on: Boolean) { changesAllowed = on }
         override fun report() = openWeb("https://github.com/GoreeCloud/github-access/issues/new")
+        override fun signOut() = leave()
         override fun disconnect() {
             if (busy) return
             scope.launch {
                 busy = true
                 try {
-                    withContext(Dispatchers.IO) { store.clear() }
+                    withContext(Dispatchers.IO) { store?.clear() }
                     forget("")
                 } catch (e: CancellationException) {
                     throw e
@@ -470,6 +542,53 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
             }
         }
     }
+
+    fun signIn() {
+        if (signingIn) return
+        val issuer = issuerOf(BuildConfig.IDENTITY_HOST.ifBlank { address })
+        if (issuer == null) { signInError = "That is not an address. It looks like identity.example.org."; return }
+        scope.launch {
+            signingIn = true; signInError = null
+            try {
+                val target = withContext(Dispatchers.IO) {
+                    val (page, pending) = identity.begin(identity.discover(issuer), people.leftHere)
+                    people.pending = pending
+                    if (BuildConfig.IDENTITY_HOST.isBlank()) people.host = address.trim()
+                    page
+                }
+                CustomTabsIntent.Builder().setShareState(CustomTabsIntent.SHARE_STATE_OFF).setShowTitle(true).build().launchUrl(context, Uri.parse(target.toString()))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ActivityNotFoundException) {
+                signInError = "This phone has no browser to sign in with."
+            } catch (e: IOException) {
+                signInError = signInWords(e)
+            } catch (e: Exception) {
+                signInError = "Signing in did not work. Please try again."
+            } finally {
+                signingIn = false
+            }
+        }
+    }
+
+    /** Ends the sign-in here and at Identity. The GitHub connection stays sealed for this person, because it is made only once. */
+    fun signOut() {
+        val leaving = grant ?: return
+        if (busy && login.isNotBlank()) return
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { people.grant = null; people.pending = null; people.leftHere = true }
+                forget(""); signInError = null; grant = null
+                withContext(Dispatchers.IO) { runCatching { identity.revoke(leaving) } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = "Signing out did not work. Please try again."
+            }
+        }
+    }
+
+    leave = ::signOut
 
     val term = query.trim()
     val searching = login.isNotBlank() && tab == "Repos" && term.isNotEmpty()
@@ -502,7 +621,8 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
 
     when {
         !restored -> OpeningScreen()
-        token.isBlank() -> ConnectScreen(draft, error.ifBlank { null }, false, { draft = it.take(4096) }, { typed = true; token = draft.trim(); draft = "" }) { openWeb("https://github.com/settings/tokens") }
+        grant == null -> SignInScreen(if (BuildConfig.IDENTITY_HOST.isBlank()) address else null, signInError, signingIn, { address = it.take(300) }, ::signIn)
+        token.isBlank() -> ConnectScreen(draft, error.ifBlank { null }, false, { draft = it.take(4096) }, { typed = true; token = draft.trim(); draft = "" }, { openWeb("https://github.com/settings/tokens") }) { signOut() }
         lost && !busy -> StateScreen(Badge.CROSS, "No connection", "Your sign-in is safe on this phone. Try again when you are back online.", "Try again", { refresh++ }, bottom = WindowInsets.navigationBars.asPaddingValues())
         needs == null && !busy && error.isNotBlank() -> StateScreen(Badge.CROSS, "GitHub did not answer", error, "Try again", { refresh++ }, "Use another token", { actions.disconnect() }, bottom = WindowInsets.navigationBars.asPaddingValues())
         tokenOpen -> {
@@ -552,7 +672,7 @@ private fun GitHubAccess(appearance: String, changeAppearance: (String) -> Unit,
                     )
                     "Activity" -> ActivityScreen(events, events == null && !offline, totals, under, { refresh++ }) { e -> itemOf(e)?.let { next -> { openItem(next) } } ?: e.optJSONObject("repo")?.words("name")?.let { repoNamed(it) }?.let { repo -> { openRepo(repo) } } }
                     "Inbox" -> InboxScreen(inbox, inboxStatus, inboxStatus == "Not loaded", browserMissing, under, { refresh++ }, { openWeb("https://github.com/notifications") }) { tab = "Settings" }
-                    else -> SettingsScreen(SettingsView(login, photo, ownPhoto, photoBusy, photoError.ifBlank { error }, appearance, screenshotsBlocked, changesAllowed, busy, version), actions, under)
+                    else -> SettingsScreen(SettingsView(login, photo, ownPhoto, photoBusy, photoError.ifBlank { error }, appearance, screenshotsBlocked, changesAllowed, busy, version, grant?.account), actions, under)
                 } } }
             }
         }

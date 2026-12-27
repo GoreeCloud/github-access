@@ -1,7 +1,7 @@
 # GoreeCloud GitHub Access
 
-**Internal document revision:** rev.5  
-**Last edited:** 2026-12-25T14:13:07-06:00
+**Internal document revision:** rev.6  
+**Last edited:** 2026-12-26T18:40:01-06:00
 
 An independent developer-preview GitHub management client for native Android and a self-hosted browser application. It opens on what needs you now: failed checks and open pull requests across your repositories. Android and web have the blue design approved on December 24 and 25, 2026, and follow the same rules. It is not an official GitHub product.
 
@@ -38,6 +38,10 @@ Web: Node 24, run `cd web && npm ci && npm test && npm run build`. For local dev
 Android saves a GitHub-validated scoped token using AES-256-GCM with a non-exportable Android Keystore key; private preferences hold only encrypted ciphertext and IV. Restores on app launch, no app-imposed timeout. Disconnect destroys the local key and saved ciphertext. GitHub expiration/revocation, app-data deletion or key invalidation can require reconnecting. Network failures do not erase valid saved sign-in. Backups remain disabled.
 
 Web persistent sign-in requires the session service configured with an exact HTTPS origin, owner-only session storage and a random 32-byte encryption key. Tokens are validated by GitHub and encrypted server-side; browser receives only an opaque Secure HttpOnly SameSite=Strict cookie (rolling 365-day inactivity lifetime, subject to browser limits). No browser local/session storage for tokens. The backend has an allowlisted GitHub proxy, bounded requests, exact origin/custom-header checks, session deletion and provider permission/identity checks for repository mutations. Owner login allowlisted; single process only; in-flight requests may complete after logout. GitHub token expiry/revocation always applies. The app's read-only toggle is a client safety control, not a separate provider authorization grant. Use a least-privilege token; no analytics or credential logging. No real token belongs in source, tests, logs or APKs.
+
+## Signing in
+
+People sign in with GoreeCloud Identity and then connect GitHub once. [Signing in](docs/SIGN-IN.md) says how it works, how to set it up and how to go back. The two paragraphs above and below about one GitHub login and a browser cookie describe the earlier way, which stays for a server without Identity.
 
 ## Deployment
 

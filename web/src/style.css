@@ -106,6 +106,8 @@ button.row:hover:not(.chosen) strong,a.row:hover strong{text-decoration:underlin
 .connect .with-identity{width:100%;margin-top:22px;gap:12px}.identity-mark{flex:none}
 .step-done{display:flex;align-items:center;gap:9px;margin:26px 0 0;font-weight:600}.connect .step-done{color:var(--passed-text)}.step-done+h1{margin-top:14px}
 .connect .text+.text{margin-left:22px}
+/* On a phone the pass gives way, so that the button is always in sight, as in the drawings. */
+@media screen and (max-width:919.98px){.connect{flex-direction:column;flex-wrap:nowrap}.connect-art{flex:none;height:46dvh;align-items:flex-end}.connect-art .pass{flex:none;width:min(100%,46dvh*.92);margin-bottom:-3dvh}.connect:has(form) .connect-art{height:32dvh}.connect:has(form) .connect-art .pass{width:min(100%,40dvh*.92)}.connect main{flex:1 0 auto;align-content:start;padding:26px 24px 32px}.connect h1{font-size:2.125rem;margin-top:14px}.connect .brand.big{font-size:1rem;gap:10px}.connect .brand.big .app-mark{width:34px;height:34px}.step-done{margin-top:16px}.connect form{margin-top:18px}}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700}.brand.big{gap:14px;font-size:1.25rem}
 label{font-weight:600}
 input:not([type=checkbox]):not([type=radio]),textarea{width:100%;min-height:52px;padding:12px 16px;border:2px solid var(--field);border-radius:16px;background:transparent;color:var(--text);font-weight:400}
