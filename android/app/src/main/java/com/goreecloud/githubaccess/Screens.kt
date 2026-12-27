@@ -421,8 +421,9 @@ internal fun ConnectScreen(draft: String, message: String?, busy: Boolean, onDra
         keyboardActions = KeyboardActions(onGo = { if (draft.isNotBlank()) onConnect() }),
     )
     MainButton(if (busy) "Connecting…" else "Connect GitHub", Modifier.fillMaxWidth().padding(top = 18.dp), enabled = draft.isNotBlank() && !busy, onClick = onConnect)
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween) {
-        TextButton(onCreateToken, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text("Create a token on GitHub", style = MaterialTheme.typography.labelMedium) }
+    // With large text the two links stand below each other.
+    FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), Arrangement.SpaceBetween) {
+        TextButton(onCreateToken, Modifier.padding(end = 20.dp).heightIn(min = 48.dp), contentPadding = PaddingValues(0.dp)) { Text("Create a token on GitHub", style = MaterialTheme.typography.labelMedium) }
         TextButton(onSignOut, Modifier.heightIn(min = 48.dp), !busy, contentPadding = PaddingValues(0.dp)) { Text("Sign out", style = MaterialTheme.typography.labelMedium) }
     }
 }
