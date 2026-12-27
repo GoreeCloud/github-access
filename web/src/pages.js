@@ -43,12 +43,13 @@ export async function issuePage(request,repo,number){
  const first=said(i,' opened this');if(!first.text)first.text='No description.';
  return {kind:'issue',repo,number,title:i.title||'Issue #'+number,open:i.state==='open',labels:(i.labels??[]).map(l=>l.name).slice(0,3),said:talk&&[first,...talk],url:i.html_url};
 }
-export async function runPage(request,repo,run,log){
+/** Without the log. The page asks for it afterwards with `job`, so that the steps show at once. */
+export async function runPage(request,repo,run){
  const path=`${repoPath(repo)}/actions/runs/${positive(run)}`;
  const [r,jobs]=await Promise.all([request(path),optional(request(path+'/jobs?per_page=50').then(d=>d.jobs))]);
  const failed=jobs?.find(j=>resultMark(j.conclusion)==='failed');
  return {kind:'run',repo,run,title:(r.name||'Workflow')+' '+resultWords(r.conclusion,r.status).toLowerCase(),branch:r.head_branch??'',at:r.created_at,mark:resultMark(r.conclusion),
-  steps:jobs&&failedFirst((failed?(failed.steps??[]).filter(s=>s.conclusion!=='skipped'):jobs).map(step)),log:failed?await optional(log(repo,failed.id))??[]:[],url:r.html_url};
+  steps:jobs&&failedFirst((failed?(failed.steps??[]).filter(s=>s.conclusion!=='skipped'):jobs).map(step)),job:failed?.id??null,url:r.html_url};
 }
 export const changedFiles=async(request,repo,number)=>(await request(`${repoPath(repo)}/pulls/${positive(number)}/files?per_page=100`)).map(f=>({name:f.filename,added:f.additions,removed:f.deletions,patch:f.patch||null}));
 

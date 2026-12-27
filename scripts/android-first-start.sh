@@ -3,7 +3,7 @@
 # The token page blocks screenshots, so this reads the screen's words instead.
 set -euo pipefail
 app=com.goreecloud.githubaccess
-words(){ adb shell uiautomator dump /sdcard/first.xml >/dev/null 2>&1 || true; adb shell cat /sdcard/first.xml | sed 's/>/>\n/g'; }
+words(){ adb shell uiautomator dump /sdcard/first.xml >/dev/null 2>&1 || true; { adb shell cat /sdcard/first.xml || true; } | sed 's/>/>\n/g'; }
 expect(){
   local seen
   for _ in $(seq 20); do

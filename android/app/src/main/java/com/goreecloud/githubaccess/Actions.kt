@@ -55,7 +55,7 @@ internal data class PullPage(
     val conflicts: Boolean?, val checks: List<Step>?, val comments: List<Said>?, val url: String,
 )
 internal data class IssuePage(val repo: String, val number: Int, val title: String, val open: Boolean, val labels: List<String>, val said: List<Said>?, val url: String)
-internal data class RunPage(val repo: String, val run: Long, val title: String, val branch: String, val at: String, val mark: Mark, val steps: List<Step>?, val log: List<String>, val url: String)
+internal data class RunPage(val repo: String, val run: Long, val title: String, val branch: String, val at: String, val mark: Mark, val steps: List<Step>?, val job: Long?, val url: String)
 internal data class ChangedFile(val name: String, val added: Int, val removed: Int, val patch: String?)
 
 /** GitHub text without its markup. The links stay on GitHub. */
@@ -119,7 +119,8 @@ internal fun Wire.changedFiles(repo: String, number: Int): List<ChangedFile> = i
     .map { ChangedFile(it.words("filename"), it.optInt("additions"), it.optInt("deletions"), it.words("patch").ifBlank { null }) }
 
 /** The steps of the job that failed, or of the first job when none failed. log reads the end of that job's log. */
-internal fun Wire.runPage(repo: String, run: Long, log: (Long) -> List<String>): RunPage {
+/** Without the log. The screen asks for it afterwards with [RunPage.job], so that the steps show at once. */
+internal fun Wire.runPage(repo: String, run: Long): RunPage {
     val r = item(runPath(repo, run))
     val jobs = optional { item(runPath(repo, run) + "/jobs?per_page=50").getJSONArray("jobs").objects() }
     val failed = jobs?.firstOrNull { resultMark(it.words("conclusion")) == Mark.FAILED }
@@ -129,7 +130,7 @@ internal fun Wire.runPage(repo: String, run: Long, log: (Long) -> List<String>):
         else -> failedFirst(jobs.map(::step))
     }
     val name = r.words("name").ifBlank { "Workflow" }
-    return RunPage(repo, run, name + " " + resultWords(r.words("conclusion"), r.words("status")).lowercase(), r.words("head_branch"), r.words("created_at"), resultMark(r.words("conclusion")), steps, failed?.let { optional { log(it.getLong("id")) } }.orEmpty(), r.words("html_url"))
+    return RunPage(repo, run, name + " " + resultWords(r.words("conclusion"), r.words("status")).lowercase(), r.words("head_branch"), r.words("created_at"), resultMark(r.words("conclusion")), steps, failed?.getLong("id"), r.words("html_url"))
 }
 
 /** The lines around the last error, without times and colors. */

@@ -145,7 +145,7 @@ internal fun IssueScreen(page: IssuePage, doing: Doing, canChange: Boolean, onBa
 }
 
 @Composable
-internal fun RunScreen(page: RunPage, doing: Doing, canChange: Boolean, onBack: () -> Unit, onAgain: () -> Unit, onGitHub: () -> Unit) {
+internal fun RunScreen(page: RunPage, log: List<String>?, doing: Doing, canChange: Boolean, onBack: () -> Unit, onAgain: () -> Unit, onGitHub: () -> Unit) {
     val b = LocalBlue.current
     Page({ PageTop(page.title, listOf(shortName(page.repo), page.branch, ago(page.at)).filter { it.isNotBlank() }.joinToString(" · "), onBack) }, doing, {
         val again = canChange && page.mark == Mark.FAILED
@@ -154,12 +154,13 @@ internal fun RunScreen(page: RunPage, doing: Doing, canChange: Boolean, onBack: 
     }) {
         item { Heading(if (page.mark == Mark.FAILED) "Steps" else "Jobs") }
         steps(page.steps, "GitHub lists no steps.")
-        if (page.log.isNotEmpty()) {
+        if (page.job != null && log == null) item { Note("Reading the last lines…", Modifier.padding(top = 8.dp)) }
+        else if (!log.isNullOrEmpty()) {
             item { Heading("Last lines") }
             item {
                 SelectionContainer(Modifier.padding(horizontal = 20.dp)) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(b.bar).padding(14.dp), Arrangement.spacedBy(4.dp)) {
-                        for (line in page.log) Text(line, color = b.text, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                        for (line in log) Text(line, color = b.text, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                     }
                 }
             }

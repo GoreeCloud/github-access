@@ -105,12 +105,10 @@ class ActionsTest {
     @Test fun aFailedRunShowsTheFailedJobAndTheEndOfItsLog() {
         val jobs = """{"jobs":[{"id":1,"name":"Web","conclusion":"success"},{"id":2,"name":"Android","conclusion":"failure","steps":[{"name":"Set up","conclusion":"success"},{"name":"Cache","conclusion":"skipped"},{"name":"Package","conclusion":"failure"}]}]}"""
         val wire = Fake(mapOf("GET /repos/a/b/actions/runs/9" to """{"name":"CI","conclusion":"failure","head_branch":"main","created_at":"2026-12-24T10:00:00Z"}""", "GET /repos/a/b/actions/runs/9/jobs?per_page=50" to jobs))
-        val asked = mutableListOf<Long>()
-        val r = wire.runPage("a/b", 9) { asked += it; listOf("BUILD FAILED") }
+        val r = wire.runPage("a/b", 9)
         assertEquals("CI failed", r.title)
         assertEquals(listOf("Package" to Mark.FAILED, "Set up" to Mark.PASSED), r.steps!!.map { it.name to it.mark })
-        assertEquals(listOf(2L), asked)
-        assertEquals(listOf("BUILD FAILED"), r.log)
+        assertEquals(2L, r.job)
     }
 
     @Test fun logsAreShortAndReadable() {
